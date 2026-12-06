@@ -26,6 +26,7 @@ They require `typescript@next` resolvable from the working directory.
 | `near-miss.ts` | All-pairs near-miss census: MinHash, SimHash and embedding candidates, and the union-find chaining that ruled out §5.3 step 6 | §5.3 |
 | `near-centers.ts` | Near copies of a report's printed findings, written as blind judging samples | §5.3, §11.4 |
 | `placement.ts` | Where extracted code, or the symbols on a cut, can live without a new import cycle | §7.4 |
+| `lean/` | Lean 4 feasibility: tree-sitter coverage of Mathlib, repeated tactic blocks, the import graph from file headers | `docs/plans/2026-12-06-lean-support.md` |
 
 `near-miss.ts`, `near-centers.ts` and `placement.ts` run under Bun against the real extraction
 code, and take a repository directory rather than tsconfig paths:
@@ -59,3 +60,23 @@ Each of these was a silently-wrong result before it was a fix. See PRD §2.4.
 - A file in N tsconfig projects is visited N times; dedupe by content.
 - Directory depth must be measured after stripping the common prefix.
 - Fuzzy matching must exclude ancestor–descendant pairs (77% of candidates).
+
+### `lean/`
+
+These scripts need no Lean toolchain and no TypeScript. Point them at a
+checkout of a Lean project. The design note gives the commits measured.
+
+```bash
+# tree-sitter coverage. Build against tree-sitter 0.25 and wvhulle/tree-sitter-lean.
+gcc -O2 -I$TS/lib/include -I$TS/lib/src $TS/lib/src/lib.c \
+  $GRAMMAR/src/parser.c $GRAMMAR/src/scanner.c prototypes/lean/errscan.c -o errscan
+find mathlib4/Mathlib -name '*.lean' | sort | ./errscan > errors.tsv
+
+# Repeated tactic blocks, ranked with thicket's score.
+find mathlib4/Mathlib -name '*.lean' | sort | python3 -I prototypes/lean/tactic_dups.py mathlib4 dups.json
+
+# Import graph from file headers, with tangles at several groupings.
+find mathlib4/Mathlib -name '*.lean' | sort | python3 -I prototypes/lean/lean_imports.py mathlib4
+```
+
+`judged-top40.tsv` holds the blind ratings the design note reports.

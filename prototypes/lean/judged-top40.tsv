@@ -1,0 +1,41 @@
+id	level	copies	files	tokens	rating	refactor	same_declaration	tag	first_copy
+C00	0	2	1	149	1	generalize	no	dual	Mathlib/CategoryTheory/Generator/Basic.lean:147-156
+C01	0	4	1	70	2	lemma	yes		Mathlib/Computability/AkraBazzi/SumTransform.lean:604-612
+C02	0	2	1	124	0	none	no		Mathlib/Data/Ordmap/Ordnode.lean:219-229
+C03	1	2	1	120	2	lemma	yes		Mathlib/Algebra/Lie/Basis/Basic.lean:197-206
+C04	0	8	1	35	2	lemma	no		Mathlib/Algebra/Order/Group/Pointwise/Interval.lean:381-383
+C05	0	8	1	35	1	macro	no		Mathlib/Algebra/Homology/SpectralObject/HasSpectralSequence.lean:187-191
+C06	0	2	1	104	2	lemma	no		Mathlib/MeasureTheory/Measure/Decomposition/Lebesgue.lean:648-656
+C07	0	2	1	95	2	lemma	no		Mathlib/MeasureTheory/Measure/Decomposition/Lebesgue.lean:688-694
+C08	0	9	9	27	0	none	no	coe_injective	Mathlib/Order/Hom/BoundedLattice.lean:193-196
+C09	0	2	2	91	1	generalize	no	dual	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Basic.lean:474-480
+C10	0	2	1	86	2	lemma	no		Mathlib/NumberTheory/NumberField/Cyclotomic/Basic.lean:692-698
+C11	1	2	1	86	2	lemma	yes		Mathlib/Topology/Algebra/LinearTopology.lean:212-218
+C12	0	2	1	84	1	other	no	dual	Mathlib/CategoryTheory/Generator/Basic.lean:125-130
+C13	0	2	1	82	2	lemma	no		Mathlib/MeasureTheory/Measure/Decomposition/Lebesgue.lean:616-622
+C14	0	2	1	80	1	macro	no		Mathlib/Analysis/SpecialFunctions/Pow/NNReal.lean:574-583
+C15	0	2	2	80	2	lemma	no		Mathlib/MeasureTheory/Measure/Stieltjes.lean:564-568
+C16	0	2	1	80	1	lemma	no	dual	Mathlib/Condensed/Light/InternallyProjective.lean:253-258
+C17	0	2	1	79	2	lemma	no		Mathlib/MeasureTheory/Function/ConditionalExpectation/CondJensen.lean:68-75
+C18	0	2	1	79	2	generalize	no	dual	Mathlib/MeasureTheory/Order/UpperLower.lean:124-133
+C19	0	2	1	77	2	lemma	no		Mathlib/FieldTheory/PrimitiveElement.lean:116-119
+C20	0	2	1	76	2	lemma	no		Mathlib/Computability/AkraBazzi/AkraBazzi.lean:470-479
+C21	0	2	1	75	2	generalize	no		Mathlib/Topology/LocallyFinsupp.lean:458-467
+C22	0	3	3	49	1	other	no		Mathlib/Algebra/Group/Submonoid/Operations.lean:554-559
+C23	0	2	1	74	2	lemma	no		Mathlib/MeasureTheory/Integral/Bochner/Basic.lean:394-400
+C24	0	2	1	73	2	lemma	yes		Mathlib/Analysis/Calculus/Monotone.lean:159-162
+C25	1	13	11	27	1	macro	no	coe_injective	Mathlib/Order/Hom/BoundedLattice.lean:193-196
+C26	0	2	1	71	1	generalize	no		Mathlib/Algebra/Category/Ring/Colimits.lean:273-283
+C27	0	2	1	70	2	lemma	no		Mathlib/MeasureTheory/VectorMeasure/Variation/Basic.lean:102-108
+C28	0	4	4	35	1	macro	no	coe_injective	Mathlib/Algebra/Order/Hom/Ring.lean:318-321
+C29	0	2	1	67	1	other	no	dual	Mathlib/Analysis/Normed/Lp/ProdLp.lean:872-878
+C30	0	2	1	67	1	other	no		Mathlib/Analysis/Normed/Group/SemiNormedGrp.lean:154-157
+C31	0	2	2	66	0	none	no	dual	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:574-581
+C32	1	2	1	66	2	other	yes		Mathlib/LinearAlgebra/RootSystem/CartanMatrix.lean:289-295
+C33	0	2	1	65	0	none	no		Mathlib/CategoryTheory/Limits/Preserves/Basic.lean:143-146
+C34	0	2	1	65	2	lemma	no		Mathlib/Analysis/Convex/Between.lean:631-638
+C35	0	2	1	64	1	other	no		Mathlib/Algebra/Category/Grp/Zero.lean:30-36
+C36	1	2	1	63	1	other	no	dual	Mathlib/Geometry/RingedSpace/OpenImmersion.lean:643-648
+C37	1	2	1	63	1	other	yes		Mathlib/RingTheory/Valuation/ValuativeRel/Basic.lean:511-517
+C38	1	2	1	63	2	lemma	no		Mathlib/Probability/Kernel/IonescuTulcea/Traj.lean:278-284
+C39	0	3	2	41	3	lemma	no		Mathlib/Analysis/Normed/Group/Seminorm.lean:618-620
