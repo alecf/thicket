@@ -2,9 +2,8 @@
 
 **Goal:** Decide whether thicket can analyze Lean 4 projects, and how.
 
-**Status:** Investigation. Three measurements were planned. Two are done. The
-third needs a Lean toolchain, and this session could not run one. Nothing here
-is approved for building.
+**Status:** Investigation. All three measurements are done. Nothing here is
+approved for building.
 
 **Read first:** `docs/plans/2026-10-01-multi-language.md`. This note uses its
 frontend and profile split, and its decisions D1 to D11. AGENTS.md §1, §3, §4,
@@ -24,10 +23,13 @@ Batteries at `647da92` (2026-12-04). Both are public.
 | Is repeated proof code worth reporting? | Yes, moderately. Blind judges rated 21 of the top 40 groups worth consolidating. The mean rating was 1.45 of 3. |
 | Does the module graph carry over? | Partly. Lean forbids file-level import cycles. Directory grouping yields one tangle of 949 of 1215 Mathlib directories. |
 | Which parser should a frontend use? | Lean itself. The elaborator is also the only source of the local-versus-global split that L1 needs. |
-| What is blocked? | Measurement 2: the cost and output of an elaborating frontend. It needs a Lean toolchain. |
+| What does an elaborating frontend cost? | 2.6 s per Mathlib file at the median, 3.1 s on average. Loading imports is 59% of that. All of Mathlib would take about 3 hours on 4 cores. |
+| Does real syntax change the findings? | Slightly. 37 of the 40 judged groups survive. Real syntax finds groups the text scan cannot see, but judges rated those lower: 0.80 of 3. |
+| Is the output deterministic? | Yes. Ten files dumped twice gave byte-identical output once timing was removed. |
 
-The recommendation is to run measurement 2 before any build decision. Section 6
-lists what it must answer.
+The recommendation: build the frontend only if thicket can afford one `lake
+build` per loop iteration. Section 6.5 explains why that, not elaboration, is
+the real cost.
 
 ---
 
@@ -181,6 +183,9 @@ project's own toolchain and writes JSON. For each file it writes:
 - Each declaration's name, kind, range and statement.
 - The header imports, with `public` and `meta` flags.
 
+The frontend must elaborate with the package's own Lean options. Section 6.4
+shows what happens when it does not.
+
 Two delivery options, both version-matched by construction:
 
 - **A Lake dependency.** The user adds a `thicket-lean` package to their
@@ -206,8 +211,15 @@ Two delivery options, both version-matched by construction:
 | `fenceLanguage` | `lean`. |
 
 The `isIdentifier` row is why this frontend must elaborate. The text scanner in
-§4 guessed locals from their spelling. It worked for Mathlib's naming habits. It
-would fail on a project with other habits, and fail silently.
+§4 guessed locals from their spelling. Section 6.2 measures the guess: it was
+wrong on 11% of identifiers in the judged blocks.
+
+Two details of the identifier rule came from the dumps:
+
+- **A dotted name takes its verdict from its head.** The elaborator records
+  `ν` in `ν.singularPart` alone. So L1 renames the head and keeps the field.
+- **Field projections and case tags get no verdict.** `.mp` and `| zero` are
+  names, not values. They stay verbatim at both levels.
 
 ### 5.3 The module graph
 
@@ -272,24 +284,114 @@ project built, or its build cache fetched. For Mathlib that is
 
 ---
 
-## 6. Measurement 2: an elaborating frontend (blocked)
+## 6. Measurement 2: an elaborating frontend
 
-This session could not run a Lean binary. Downloading and running the toolchain
-was refused at the permission layer. Once a toolchain is available, the
-measurement is:
+**Question:** What does a frontend that runs Lean cost, and does its output
+change the findings?
 
-1. Fetch Mathlib's build cache. Elaborate a fixed sample of 200 files with the
-   REPL or `jixia`. Record seconds per file. This bounds the cold run of a
-   thicket loop iteration.
-2. Check that every identifier in the output is marked local or global. Compare
-   the marking with §4's spelling guess on the 40 judged groups. Count the
-   groups the guess got wrong.
-3. Re-run §4's ranking with true L1 renaming and real syntax kinds. Check how
-   many of the 40 judged groups survive, and judge any new entrants.
-4. Hash the output of two runs on the same tree. They must be byte-identical.
+**Method:** `prototypes/lean/Dump.lean` is the frontend sketched in §5.1. It
+loads a file's imports, elaborates the file, and writes the syntax tree and
+each identifier's verdict as JSON. It runs under `lake env lean --run`, with
+Mathlib's prebuilt cache in place. It elaborates one command at a time, so
+per-file times are single-threaded.
 
-The build decision rests on step 1. Elaboration time per file sets the cost of
-a cold run. The cache, keyed as in §5.4, sets the cost of a warm one.
+The sample is 200 Mathlib files, ordered by the SHA-1 of their path
+(`prototypes/lean/sample-200.txt`). The run also dumped the 54 files holding
+the judged groups, for 254 in all. `analyze_dumps.py` reads the output.
+
+### 6.1 Cost
+
+| Per file, over the 200-file sample | Median | p90 | Max |
+|---|---|---|---|
+| Loading imports | 1.8 s | 2.2 s | 2.8 s |
+| Elaborating the file | 0.7 s | 3.4 s | 10.5 s |
+| Total | 2.6 s | 5.2 s | |
+
+The mean is 3.1 s per file, and elaboration costs 129 ms per KiB of source.
+Loading imports takes 59% of the total time. All 254 files took 5.5 minutes
+with four running at once. At that rate all of Mathlib takes about 3 hours on
+4 cores.
+
+For one file, the dump took 6.2 s and plain `lean` took 3.3 s. Plain `lean`
+elaborates commands in parallel. The dump does not.
+
+### 6.2 The local-versus-global split
+
+Inside the judged blocks, the elaborator classified 2058 identifiers. The
+spelling guess from §4.1 disagreed on 234 of them, or 11%:
+
+| Guess | Elaborator | Count |
+|---|---|---|
+| global | global | 588 |
+| local | local | 1221 |
+| global | local | 232 |
+| local | global | 2 |
+
+Nearly every error was a local with a longer name, such as `hf_int` or `lls`.
+The guess kept those names, so L1 under-matched. Another 133 identifiers got no
+verdict: field projections such as `.mp`, and case tags such as `| zero`.
+These are names, so §5.2 keeps them verbatim.
+
+### 6.3 The judged groups under real syntax
+
+| Outcome | Groups | Judges' mean |
+|---|---|---|
+| Match at L0 | 30 | |
+| Match at L1 only | 7 | |
+| Split by the real parse | 2 | 0.5 |
+| Not located | 1 | 0 |
+
+The two split groups are C09 and C31. Their text is identical, but each file
+defines its own private `Z` notation and `map_simp` tactic. The syntax kinds
+name the defining module, so the copies parse differently. They really do
+mean different things, and judges rated them 1 and 0. The group not located
+is C33, whose `by` sits mid-term. That is a gap in the locator, not in Lean.
+
+Over all tactic blocks in the 254 files, the two methods compare like this:
+
+- The text scan has 97 groups wholly inside those files. Real syntax has 121
+  after subsumption.
+- 30 real-syntax groups overlap no text-scan group. Most are blocks with no
+  `by` at the end of a line: `calc` steps, `case … =>` arms, and inner runs
+  of tactics.
+- 3 text-scan groups have no real-syntax counterpart. Two fall under the
+  15-token floor, because a doc comment and `<;>` are one token each in real
+  syntax. The third, in `Cardinal.lean`, matched only because the scan renamed
+  universe names, which are not locals.
+
+Two blind judges rated the top 20 new groups. The mean was 0.80 of 3, and 4 of
+20 rated 2 or higher. Six of the eight zeros were the parallel Jacobian and
+projective coordinate files. Real syntax surfaces more of that mirror than the
+text scan did. So the dual-pair discount in §4.3 matters more, not less. The
+ratings are in `prototypes/lean/judged-new20.tsv`.
+
+### 6.4 A silent hazard: the package's options
+
+4 of the 254 dumps reported elaboration errors. Plain `lake env lean` gave the
+same errors on 2 of them. `lake lean` gave none. The difference is Mathlib's
+lakefile options, such as `maxSynthPendingDepth 3`. `lake env` does not apply
+them, and neither did the dump.
+
+The failure is silent. The dump still writes a tree, with fewer verdicts in
+the failed declarations. The fix is to elaborate with the package's options.
+`lake lean` shows they are available. The frontend should get them from Lake
+rather than carry its own. This joins the AGENTS.md §3 table if Lean support is
+built.
+
+### 6.5 Determinism and the real cost of a loop
+
+Ten files dumped twice gave byte-identical output, apart from the timing
+fields. Timing never reaches a report.
+
+The cache in §5.4 hides most elaboration cost on a warm run. Elaboration is not
+the binding cost. A file's imports must be compiled before the file can be
+elaborated. After an agent edits a file, every file that imports it needs that
+file rebuilt first. So each loop iteration needs a `lake build` of the edited
+files. In Mathlib's import graph the median file has 30 dependents, counting
+indirect imports. One file in ten has more than 4119, and 2290 files have at
+least 1000. An edit to one of those rebuilds thousands of files. The agent needs the same build anyway, to check that the refactor
+compiles. thicket should run after that build and reuse it. It should never
+build on its own.
 
 ---
 

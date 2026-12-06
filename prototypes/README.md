@@ -26,7 +26,7 @@ They require `typescript@next` resolvable from the working directory.
 | `near-miss.ts` | All-pairs near-miss census: MinHash, SimHash and embedding candidates, and the union-find chaining that ruled out §5.3 step 6 | §5.3 |
 | `near-centers.ts` | Near copies of a report's printed findings, written as blind judging samples | §5.3, §11.4 |
 | `placement.ts` | Where extracted code, or the symbols on a cut, can live without a new import cycle | §7.4 |
-| `lean/` | Lean 4 feasibility: tree-sitter coverage of Mathlib, repeated tactic blocks, the import graph from file headers | `docs/plans/2026-12-06-lean-support.md` |
+| `lean/` | Lean 4 feasibility: tree-sitter coverage, repeated tactic blocks, the import graph, and an elaborating frontend | `docs/plans/2026-12-06-lean-support.md` |
 
 `near-miss.ts`, `near-centers.ts` and `placement.ts` run under Bun against the real extraction
 code, and take a repository directory rather than tsconfig paths:
@@ -79,4 +79,16 @@ find mathlib4/Mathlib -name '*.lean' | sort | python3 -I prototypes/lean/tactic_
 find mathlib4/Mathlib -name '*.lean' | sort | python3 -I prototypes/lean/lean_imports.py mathlib4
 ```
 
-`judged-top40.tsv` holds the blind ratings the design note reports.
+`Dump.lean` is the elaborating frontend. It needs the project's toolchain and
+its build cache (`lake exe cache get` for Mathlib). `analyze_dumps.py` reads its
+output and reports measurement 2.
+
+```bash
+cd mathlib4
+lake env lean --run ../prototypes/lean/Dump.lean Mathlib/Algebra/Group/Basic.lean > out.json
+python3 -I prototypes/lean/analyze_dumps.py mathlib4 dumps sample-200.txt judge-set.json \
+  dumplist.txt text-dups.json rank-dumped.json
+```
+
+`judged-top40.tsv` and `judged-new20.tsv` hold the blind ratings the design
+note reports. `sample-200.txt` is the timing sample.

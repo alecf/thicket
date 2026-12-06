@@ -1,0 +1,21 @@
+id	level	copies	tokens	rating	refactor	same_declaration	tag	first_copy
+N00	1	2	116	1	other	yes		Mathlib/RingTheory/Valuation/ValuativeRel/Basic.lean:532-539
+N01	0	2	52	2	lemma	no		Mathlib/Computability/AkraBazzi/AkraBazzi.lean:321-323
+N02	0	2	49	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:219-221
+N03	0	2	48	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:624-626
+N04	1	2	44	2	other	yes		Mathlib/MeasureTheory/Measure/Stieltjes.lean:766-772
+N05	0	2	42	1	none	no		Mathlib/Computability/AkraBazzi/AkraBazzi.lean:331-333
+N06	1	4	24	0	none	yes		Mathlib/Data/EReal/Basic.lean:176-177
+N07	0	2	37	1	lemma	no		Mathlib/Analysis/Normed/Group/Seminorm.lean:278-279
+N08	0	2	35	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:500-502
+N09	0	2	32	1	generalize	no	dual	Mathlib/AlgebraicTopology/SimplicialSet/TopAdj.lean:227-229
+N10	1	3	22	1	none	yes		Mathlib/Algebra/Lie/Basis/Basic.lean:202-203
+N11	0	2	28	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:564-565
+N12	0	2	28	2	lemma	no		Mathlib/Computability/AkraBazzi/AkraBazzi.lean:324-326
+N13	0	2	28	2	lemma	no		Mathlib/Computability/AkraBazzi/AkraBazzi.lean:509-513
+N14	0	3	18	1	other	no		Mathlib/Algebra/Group/Submonoid/Operations.lean:298-299
+N15	0	2	24	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Point.lean:225-226
+N16	0	2	23	0	none	no	parallel-coordinates	Mathlib/AlgebraicGeometry/EllipticCurve/Jacobian/Basic.lean:551-552
+N17	0	2	21	0	none	no		Mathlib/Analysis/Normed/Group/Seminorm.lean:305-306
+N18	1	2	21	1	none	no	dual	Mathlib/MeasureTheory/Integral/Bochner/VitaliCaratheodory.lean:124-126
+N19	0	2	21	1	generalize	no	dual	Mathlib/Order/Interval/Set/UnorderedInterval.lean:171-172
