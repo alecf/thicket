@@ -26,6 +26,7 @@ They require `typescript@next` resolvable from the working directory.
 | `near-miss.ts` | All-pairs near-miss census: MinHash, SimHash and embedding candidates, and the union-find chaining that ruled out §5.3 step 6 | §5.3 |
 | `near-centers.ts` | Near copies of a report's printed findings, written as blind judging samples | §5.3, §11.4 |
 | `placement.ts` | Where extracted code, or the symbols on a cut, can live without a new import cycle | §7.4 |
+| `python-baseline.ts` | Python through the shared core with no profile rules: top findings, import cycles, stream hazards | multi-language plan, Task 1.1 |
 
 `near-miss.ts`, `near-centers.ts` and `placement.ts` run under Bun against the real extraction
 code, and take a repository directory rather than tsconfig paths:
@@ -35,7 +36,10 @@ bun prototypes/near-miss.ts /path/to/repo /tmp/out --no-embed
 bun run thicket /path/to/repo --json /tmp/repo.json > /dev/null
 bun prototypes/near-centers.ts /path/to/repo /tmp/repo.json /tmp/out
 bun prototypes/placement.ts /path/to/repo /tmp/out
+bun prototypes/python-baseline.ts /path/to/python-repo /tmp/out [--rules] [--depth 3]
 ```
+
+`python-baseline.ts` needs the `web-tree-sitter` and `tree-sitter-python` dev dependencies. It writes `findings.md` for classifying by hand and `summary.json` with every count.
 
 The embedding source needs Ollama on `localhost:11434` with an embedding model,
 such as `nomic-embed-text`. `docs/plans/2026-11-04-near-miss.md` has the results.

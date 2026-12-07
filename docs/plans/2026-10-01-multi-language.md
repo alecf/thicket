@@ -216,6 +216,69 @@ The vitest runner iterates the directories in `compareStrings` order. Delete eac
 - Do f-string contents reach the token stream? This is the `TemplateHead` hazard again. Check `f"a{x}"` against `f"b{x}"`.
 - How many import cycles does the sample have at file and directory granularity? How many survive once `if TYPE_CHECKING:` imports are dropped? How many once function-body imports are dropped (D8)?
 
+### Task 1.1 results
+
+Run 2026-12-07 with `prototypes/python-baseline.ts` at depth 3. The samples are public, so they are named and pinned:
+
+| Sample | Commit | `.py` files | Test files | Production candidates | Test candidates | Run time |
+|---|---|---|---|---|---|---|
+| poetry | `3cc663a7` | 452 | 258 | 91 | 498 | 1.7 s |
+| django | `5af01c5d` | 2943 | 2022 | 1113 | 4307 | 12.9 s |
+
+Run time includes tree-sitter parsing under Bun.
+
+#### The top 40, classified by hand
+
+| Sample | Rules | Actionable | Idiom | Noise |
+|---|---|---|---|---|
+| poetry | none | 15 | 7 | 18 |
+| poetry | `--rules` | 23 | 8 | 9 |
+| django | none | 21 | 14 | 5 |
+| django | `--rules` | 21 | 14 | 5 |
+
+`--rules` applies only the TypeScript profile's direct analogues. Imports and parameter lists never become fragments. Nothing under `if TYPE_CHECKING:` does either. It removed 12 noise findings from poetry. Django's top 40 did not change, because none of its noise came from those kinds.
+
+Per-rank verdicts, for re-judging (A actionable, I idiom, N noise):
+
+- poetry, no rules: `A A N N I A N N A N I N I N A N N A A I N A N N A I A N A N N A A N A N N I A I`
+- poetry, `--rules`, ranks 29 to 40: `A A A N N A A A I N A A`
+- django: `I A N I A I A I A A A N I A I N I A A A A A N A A A I A N I A I I A A I I A A I`
+
+**The decision gate passes for Python.** More than half of each top 40 is actionable once two rules apply. Both rules already exist for TypeScript.
+
+#### What fills the noise and idiom slots
+
+- **`if TYPE_CHECKING:` import blocks.** Eight of poetry's 18 noise findings. Ignoring imports is not enough. The `if` statement and its block still become fragments. The profile must ignore everything under the guard.
+- **Parameter lists.** Four of poetry's noise findings. TypeScript already ignores `Parameter`.
+- **A block with one statement.** Python has no braces, so a `block` holding one statement covers the same lines as the statement. The block has one more node, so `subsume` treats it as the parent. Its copies are a subset of the statement's copies, so neither cluster contains the other and both are printed. This took three django slots and one poetry slot. The frontend should not emit a fragment for a node whose span equals its only named child's span.
+- **Locale data tables.** Seven django idiom slots are `DATETIME_INPUT_FORMATS` lists in sibling `conf/locale/<lang>/formats.py` files. This is a per-directory file convention. `fileRoleConvention` cannot see it, because it matches dotted suffixes only. AGENTS.md §4 explains why a whole basename must not count as a role. Leave it unless another sample shows the same shape.
+- **Error-construction templates.** Eight django idiom slots are `raise ValidationError(self.error_messages[…], code=…, params=…)` and `checks.Error(…, id=…)`. The keys are identical and the values vary. Field-name drift will not remove them. They are one concept parameterized, so they may deserve their slots.
+
+#### Answers to the plan's questions
+
+- **`self.x = x` in `__init__`** reached the top 40 once in 80 slots: django rank 30, 10 copies. Not worth a rule.
+- **f-string content reaches the stream.** `string_content` is a leaf, so `f"a{x}"` and `f"b{x}"` differ at L0. The `TemplateHead` hazard does not recur. One gap remains. `string_start` is a named leaf with no literal text, so `f"a"` and `"a"` match at L0. The profile should keep the prefix letters and drop the quote style.
+- **Operators reach the stream only through anonymous nodes.** A walk over named nodes alone matches `a + 1` with `a - 1`, `and` with `or`, and `<` with `>`. The prototype keeps anonymous tokens other than brackets, commas, colons and semicolons. It does not count them as nodes, because `minNodes` was calibrated on TypeScript trees, which have no keyword nodes. Task 2.1 step 2 must do the same.
+- **The shipping banner sniff cannot read `#` comments.** It saw 0 generated files in poetry where a `#` banner marks 1. Task 3.1 must extend `hasGeneratedBanner`.
+
+#### Import cycles
+
+Counted with a minimal resolver. Task 1.2 validates it against grimp. Each cell shows files in cycles / strongly connected components / the largest component.
+
+| Sample | Granularity | All edges | Without `TYPE_CHECKING` | Load time only |
+|---|---|---|---|---|
+| poetry | file | 65 / 3 / 61 | 57 / 3 / 49 | 0 / 0 / 0 |
+| poetry | directory | 25 / 3 / 21 | 21 / 1 / 21 | 17 / 1 / 17 |
+| django | file | 250 / 17 / 181 | 250 / 17 / 181 | 63 / 7 / 35 |
+| django | directory | 66 / 4 / 55 | 66 / 4 / 55 | 58 / 8 / 35 |
+
+"Load time only" drops imports inside a function body as well.
+
+- **D8 holds.** Poetry has a 49-file runtime tangle and no cycle at module load. Function-body imports break every one. Folding deferred edges into runtime would report a load-time failure risk that does not exist. Dropping them would hide a 49-file tangle.
+- **Django has real load-time cycles.** 63 files in 7 components survive with deferred imports dropped.
+- **`TYPE_CHECKING` use varies by codebase.** Poetry has 405 guarded imports and django has 3. The type-only edge logic carries over, but some repositories will barely use it.
+- **Import counts.** Poetry: 999 runtime, 405 type-only, 108 deferred. Django: 8877 runtime, 3 type-only, 333 deferred.
+
 ### Task 1.2: Python resolver check
 
 **Files:**
