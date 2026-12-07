@@ -26,7 +26,7 @@ Recorded 2026-10-02.
 | D6 | What replaces the empty cycle section for Go? | A coupling measure: propagation cost and the most depended-on packages. | Go forbids import cycles between packages. An empty section reads as "no problem found". `src/graph/metrics.ts` already computes propagation cost. |
 | D7 | How are Python imports resolved? | A hand-written resolver. No Python runtime. | Pure path logic, so it ports to Go line for line. grimp would need a Python interpreter in either codebase. Validated once against grimp in Phase 1. |
 | D8 | How does a Python import inside a function body count? | A new `deferred` count on the edge. | The edge exists at runtime but cannot fail at module load. Folding it into `erased` would tell the reader the edge vanishes. Printed only when it changes a number. |
-| D9 | Is the Go `if err != nil` idiom filtered? | Decided by Phase 1 data. | Build the filter only if the baseline shows the idiom crowding the top 40. If built, it is on by default and `--include-go-idioms` turns it off. |
+| D9 | Is the Go `if err != nil` idiom filtered? | Yes. Decided 2026-12-07 from Task 1.3. | It never reaches the default top 40, because the check is shorter than depth 3's line floor. At depths 4 and 5 it is the first finding in both samples. The filter is on by default and `--include-go-idioms` turns it off. It matches a fragment that is only an err check. |
 | D10 | When does Phase 0 land? | Now, as its own PR. | It changes no behavior and the determinism job checks it. |
 | D11 | What format do the profile contract tests use? | Data-driven golden files. | vitest reads them now. A Go test reads the same files after the rewrite. |
 
@@ -328,6 +328,102 @@ Same steps as Task 1.1, with the tree-sitter Go grammar and the `go.` prefix. Th
 - How many of the top 40 are `if err != nil { return …, err }`? The answer decides D9.
 - Do keyed struct literals need to be name holders? Count the findings whose copies differ only in field keys.
 - What does propagation cost look like on the sample at package granularity (D6)? Does it separate well-layered packages from coupled ones?
+
+### Task 1.3 results
+
+Run 2026-12-07 with `prototypes/go-baseline.ts` at depth 3 unless stated. The samples are public, so they are named and pinned:
+
+| Sample | Commit | `.go` files | Test files | Generated | Production candidates | Test candidates | Run time |
+|---|---|---|---|---|---|---|---|
+| cli/cli | `eeff197f` | 1131 | 459 | 25 | 1056 | 3220 | 10.4 s |
+| prometheus | `24980420` | 773 | 306 | 9 | 1740 | 3288 | 15.1 s |
+
+Run time includes tree-sitter parsing under Bun. `vendor/` is skipped. The tree-sitter Go grammar stands in for `go/ast` (D4). The trees differ in kind names, not in what a fragment covers.
+
+#### The top 40, classified by hand
+
+| Sample | Rules | Actionable | Idiom | Noise |
+|---|---|---|---|---|
+| cli/cli | none | 22 | 15 | 3 |
+| cli/cli | `--rules` | 23 | 15 | 2 |
+| prometheus | none | 25 | 6 | 9 |
+| prometheus | `--rules` | 25 | 6 | 9 |
+
+`--rules` applies the direct analogues of the TypeScript profile's `IGNORED_KINDS`:
+
+- `ImportDeclaration` and its parts map to `import_declaration`, `import_spec_list` and `import_spec`.
+- Go has no export clause. `package_clause` is the nearest boilerplate, so it is ignored too.
+- `Parameter` maps to `parameter_declaration` and `variadic_parameter_declaration`. Their list, `parameter_list`, is ignored too, as `parameters` is for Python.
+- Go has no destructuring, so the binding-pattern kinds have no analogue.
+
+The rules removed one import block from cli/cli. They changed nothing in prometheus.
+
+Per-rank verdicts, for re-judging (A actionable, I idiom, N noise):
+
+- cli/cli, no rules: `A I A I A A I A I I A I A I A I I A A A A A N A I I A N A I A A I I A A A A N I`
+- cli/cli, `--rules`, ranks 39 and 40: `I A`. Ranks 1 to 38 are unchanged.
+- prometheus: `A A A A A N A N A I A A I N A A A N A A A N A A A A A A I A N N I A N I N I A A`
+
+**The decision gate passes for Go.** Over half of each top 40 is actionable with no Go-specific rule at all.
+
+#### What fills the noise and idiom slots
+
+- **An L1 method beside the L0 finding for its own body.** Six of prometheus's nine noise slots. `Histogram` and `FloatHistogram` define methods with identical bodies. The receiver types differ, so the method matches only at L1, and its body matches at L0. `subsume` lets an L0 parent absorb an L1 child, not the reverse, so both are printed. Go hits this often because methods are specialized by receiver type. It is a shared-core gap, not a profile rule. TypeScript would show it for two functions that differ only in name.
+- **Other redundancy.** The remaining three prometheus noise slots and two cli/cli slots are an L1 finding beside an L0 subset of it, or a statement wrapping a call that is already a finding.
+- **cobra command definitions.** 14 of cli/cli's 15 idiom slots are `NewCmdX` functions or `cmd := &cobra.Command{…}` literals. Every subcommand declares one, and the strings vary. This is a framework convention like Storybook's `const meta`. The files are named `list.go` and `delete.go`, with no dotted role suffix, so `fileRoleConvention` cannot see it. No language-wide rule removes it.
+- **Metric and option literals.** Prometheus spends four idiom slots on `prometheus.NewGauge(prometheus.GaugeOpts{Name: …, Help: …})` (181 copies) and `refresh.NewDiscovery(refresh.Options{…})` (22 copies). The second is already a shared helper called with configuration.
+- **Build-constraint variants.** One prometheus slot holds a 42-line `fsTypes` map in `statfs_linux_386.go` and `statfs_uint32.go`. Their `//go:build` lines exclude each other, so no build compiles both. Task 4.3 ignores build constraints, and this is the cost: one slot in 80. Two other findings pair files under the same build tag. Those are real duplicates.
+
+#### Answers to the plan's questions
+
+- **`if err != nil { return …, err }` never reaches the default top 40.** The check is 3 lines, and depth 3 sets `minLines` to 4. No err check becomes a fragment on its own. 2 of cli/cli's top 40 and none of prometheus's are mostly err handling, and both are real duplicated functions. At deeper presets the idiom takes rank 1:
+
+  | Sample | Depth | Slots | Err-check findings | Rank of the first | Its copies |
+  |---|---|---|---|---|---|
+  | cli/cli | 4 | 80 | 6 | 1 | 595 in 188 files |
+  | cli/cli | 5 | 200 | 18 | 1 | |
+  | prometheus | 4 | 80 | 4 | 1 | 362 in 136 files |
+  | prometheus | 5 | 200 | 22 | 1 | |
+
+  Counts are with `--rules`. An err-check finding is a fragment that opens with `if err != nil {` (or `if x, err := …; err != nil {`) and holds nothing else.
+
+- **Keyed struct literals should be name holders, but the top 40 barely notices.** A key in a composite literal is an `identifier` under `keyed_element`, so L1 α-renames it, and `{Name: a}` matches `{Mode: a}`.
+
+  | Sample | Production L1 findings whose copies differ in literal keys | Of those, keys only | In the top 40 |
+  |---|---|---|---|
+  | cli/cli | 100 | 3 | 0 |
+  | prometheus | 163 | 4 | 1 |
+
+  The one top-40 case is the 181-copy `GaugeOpts` finding, an idiom. Treat `keyed_element` keys as name holders for the same reason `PropertyAssignment` is one. String keys in map literals are literals, so L1 already drops them.
+
+- **Propagation cost separates layered packages from coupled ones, but only within a subtree.** The whole-graph figure says little. It is 0.073 for cli/cli (337 packages, 1878 edges) and 0.093 for prometheus (122 packages, 536 edges). Removing packages that nothing imports moves prometheus to 0.079 and leaves cli/cli at 0.073. Per subtree, holding at least 5 packages:
+
+  | Sample | Subtree | Packages | Propagation cost |
+  |---|---|---|---|
+  | prometheus | `promql` | 5 | 0.400 |
+  | prometheus | `tsdb` | 13 | 0.249 |
+  | prometheus | `discovery` | 32 | 0.110 |
+  | prometheus | `util` | 31 | 0.002 |
+  | cli/cli | `internal/codespaces` | 6 | 0.361 |
+  | cli/cli | `internal` | 40 | 0.059 |
+  | cli/cli | `pkg/cmd` | 260 | 0.013 |
+
+  `util` is a set of independent leaves. `pkg/cmd` is 260 subcommands that import shared code and not each other. `promql` and `tsdb` are where a change spreads. The most depended-on packages are leaves in both samples: `internal/ghinstance` reaches 282 dependents in cli/cli, with 19 direct, and `pkg/iostreams` reaches 278, with 203 direct. In prometheus, `util/features` reaches 61, with 10 direct, and `model/labels` reaches 50, with 32 direct. Task 4.4 should report propagation cost per subtree, not one number.
+
+#### Stream probes
+
+Every probe separates at L0: string content, `+` against `-`, `&&` against `||`, `<` against `>`, a raw string against an interpreted one, and two rune literals. Go has no template strings, so the `TemplateHead` hazard has no analogue. Quote tokens are anonymous nodes. The stream keeps them, which is what separates `` `a` `` from `"a"`.
+
+#### The package graph
+
+- **Zero cycles in both samples**, as Go requires. This checks the resolver.
+- **Generated files.** The shipping banner sniff caught all 34 files that carry Go's `// Code generated … DO NOT EDIT.` line. Its "generated by" pattern covers them. Task 4.1 needs no change for this.
+- **A fixture can claim the root's module path.** A test `go.mod` under `.github/codeql/` in cli/cli declares `github.com/cli/cli/v2`. Before the shallowest directory won the tie, 1932 of cli/cli's imports did not resolve. The resolver keeps the shallowest `go.mod` for a duplicate path and counts the rest. 7 internal imports in cli/cli still resolve to no package. Prometheus has none.
+- **External test packages.** cli/cli has 25 `package x_test` files and prometheus 17. Test files stay out of the graph, so they add no edges.
+
+#### D9 recommendation
+
+Build the `if err != nil` filter, on by default, with `--include-go-idioms` to turn it off. It never fires at the default depth, so the default report is unchanged. At depths 4 and 5 it removes the first finding in both samples, and up to 22 of 200 slots. The filter matches a fragment that is only an err check: one `if` on `err != nil`, whose body returns or wraps `err`. It must not match a function that merely contains err checks. Those were real duplication in every case judged here.
 
 ### Task 1.4: tree-sitter without cgo
 
