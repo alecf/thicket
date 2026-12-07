@@ -263,21 +263,21 @@ Per-rank verdicts, for re-judging (A actionable, I idiom, N noise):
 
 #### Import cycles
 
-Counted with a minimal resolver. Task 1.2 validates it against grimp. Each cell shows files in cycles / strongly connected components / the largest component.
+Counted with `prototypes/python-resolve.ts`, which Task 1.2 checked against grimp. Each cell shows files in cycles / strongly connected components / the largest component.
 
 | Sample | Granularity | All edges | Without `TYPE_CHECKING` | Load time only |
 |---|---|---|---|---|
 | poetry | file | 65 / 3 / 61 | 57 / 3 / 49 | 0 / 0 / 0 |
 | poetry | directory | 25 / 3 / 21 | 21 / 1 / 21 | 17 / 1 / 17 |
-| django | file | 250 / 17 / 181 | 250 / 17 / 181 | 63 / 7 / 35 |
+| django | file | 250 / 17 / 181 | 250 / 17 / 181 | 65 / 8 / 35 |
 | django | directory | 66 / 4 / 55 | 66 / 4 / 55 | 58 / 8 / 35 |
 
 "Load time only" drops imports inside a function body as well.
 
 - **D8 holds.** Poetry has a 49-file runtime tangle and no cycle at module load. Function-body imports break every one. Folding deferred edges into runtime would report a load-time failure risk that does not exist. Dropping them would hide a 49-file tangle.
-- **Django has real load-time cycles.** 63 files in 7 components survive with deferred imports dropped.
+- **Django has real load-time cycles.** 65 files in 8 components survive with deferred imports dropped.
 - **`TYPE_CHECKING` use varies by codebase.** Poetry has 405 guarded imports and django has 3. The type-only edge logic carries over, but some repositories will barely use it.
-- **Import counts.** Poetry: 999 runtime, 405 type-only, 108 deferred. Django: 8877 runtime, 3 type-only, 333 deferred.
+- **Import counts.** Poetry: 999 runtime, 405 type-only, 108 deferred. Django: 15632 runtime, 3 type-only, 371 deferred. Each name in a `from` import counts as one import site.
 
 ### Task 1.2: Python resolver check
 
@@ -285,6 +285,38 @@ Counted with a minimal resolver. Task 1.2 validates it against grimp. Each cell 
 - Create: `prototypes/python-resolve.ts`
 
 Write the D7 resolver as a prototype. Cover `pyproject.toml` roots, the `src/` layout, relative imports, `__init__.py` and namespace packages. Compare its edges against grimp on the same sample. Record every disagreement and its cause. This is the only place grimp is used.
+
+### Task 1.2 results
+
+Run 2026-12-07 with grimp 3.20. `prototypes/python-resolve.ts` is the resolver. `prototypes/python-resolve-grimp.py` dumps grimp's edges. Each edge is keyed on importer, imported module and line. External packages are left out on both sides.
+
+**The resolver now agrees with grimp on every import site in four samples.**
+
+| Sample | Commit | Layout | Relative imports | grimp sites | Agree | Without `TYPE_CHECKING` |
+|---|---|---|---|---|---|---|
+| poetry | `3cc663a7` | `src/`, namespace package | 0 | 632 | 632 | 530 of 530 |
+| django | `5af01c5d` | top directory | 256 | 3332 | 3332 | 3332 of 3332 |
+| sqlalchemy | `99a14215` | `lib/`, declared in `pyproject.toml` | 6232 | 6369 | 6369 | 4787 of 4787 |
+| pydantic | `25159a92` | top directory, namespace packages | 250 | 328 | 328 | 250 of 250 |
+
+"Without `TYPE_CHECKING`" compares against grimp with `exclude_type_checking_imports`. It checks the type-only classification as well as the targets.
+
+#### Disagreements found, and their fixes
+
+Three causes, all fixed in the prototype:
+
+1. **A `from` import with several names.** In `from a import b, c`, where `b` is a submodule and `c` is not, the first resolver recorded only `a.b`. Python runs `a` for `c` too. Each name is now decided on its own. This added 6755 import sites to django, and moved its load-time cycles from 63 files in 7 components to 65 in 8.
+2. **Module names that are not identifiers.** Django migrations are named `0001_initial.py`. No `import` statement can name them, but Django loads them through `importlib`. Their own imports are real edges, 62 of django's. A module segment now accepts any of `[A-Za-z0-9_]`.
+3. **A package directory declared to the build backend.** sqlalchemy's code is in `lib/`, and only `[tool.setuptools.packages.find] where = ["lib"]` says so. None of its 6369 sites resolved. The resolver now reads setuptools (`packages.find.where`, `package-dir`, `package_dir` in `setup.cfg`), Poetry (`packages[].from`) and Hatch (wheel `packages`).
+
+One difference remains and is not a disagreement. grimp lists poetry's top package `poetry` as a module. It is a namespace package with no file, so it runs no code and no edge can point at it.
+
+#### Decisions for Task 3.2
+
+- **D7 holds.** Pure path logic matches grimp exactly once it reads the build configuration. No Python runtime is needed.
+- **The rewrite needs a TOML parser.** The prototype uses Bun's. The build configuration is part of the input, so the parser's version joins the config hash.
+- **A layout declared only in `setup.py` is missed.** `setup.py` is code. None of the four samples does this. The report should say when a `setup.py` exists with no declarative layout beside it.
+- **Tests beside `src/` resolve from the project directory.** When `src/` is a root, the directory holding `pyproject.toml` is a root too, at lower priority. So `tests/test_x.py` is `tests.test_x`, and `src/pkg/x.py` is still `pkg.x`. grimp analyzes one package, so this rule was not checked against it.
 
 ### Task 1.3: Go baseline
 

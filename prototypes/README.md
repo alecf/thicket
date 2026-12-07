@@ -27,6 +27,7 @@ They require `typescript@next` resolvable from the working directory.
 | `near-centers.ts` | Near copies of a report's printed findings, written as blind judging samples | §5.3, §11.4 |
 | `placement.ts` | Where extracted code, or the symbols on a cut, can live without a new import cycle | §7.4 |
 | `python-baseline.ts` | Python through the shared core with no profile rules: top findings, import cycles, stream hazards | multi-language plan, Task 1.1 |
+| `python-resolve.ts`, `python-resolve-grimp.py` | The hand-written Python import resolver, checked site by site against grimp | multi-language plan, Task 1.2 |
 
 `near-miss.ts`, `near-centers.ts` and `placement.ts` run under Bun against the real extraction
 code, and take a repository directory rather than tsconfig paths:
@@ -37,6 +38,8 @@ bun run thicket /path/to/repo --json /tmp/repo.json > /dev/null
 bun prototypes/near-centers.ts /path/to/repo /tmp/repo.json /tmp/out
 bun prototypes/placement.ts /path/to/repo /tmp/out
 bun prototypes/python-baseline.ts /path/to/python-repo /tmp/out [--rules] [--depth 3]
+PYTHONPATH=/path/to/import-root python prototypes/python-resolve-grimp.py pkg /tmp/grimp.json [--no-type-checking]
+bun prototypes/python-resolve.ts /path/to/python-repo /tmp/grimp.json /tmp/out [--no-type-checking]
 ```
 
 `python-baseline.ts` needs the `web-tree-sitter` and `tree-sitter-python` dev dependencies. It writes `findings.md` for classifying by hand and `summary.json` with every count.

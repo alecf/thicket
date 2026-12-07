@@ -20,8 +20,8 @@
 //     commas, colons and semicolons are dropped: the named structure already
 //     carries them.
 //
-// Import edges use a minimal resolver, enough to count cycles. Task 1.2
-// replaces it and checks it against grimp.
+// Import edges come from python-resolve.ts, which Task 1.2 checked against
+// grimp.
 
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -35,6 +35,13 @@ import { stronglyConnected } from "../src/graph/metrics.js";
 import { initHash } from "../src/hash.js";
 import { compareStrings } from "../src/order.js";
 import { rankClusters, subsume, type Ranked } from "../src/report/rank.js";
+import {
+  discoverRoots,
+  importsOf,
+  indexModules,
+  isTypeCheckingGuard,
+  type EdgeKind,
+} from "./python-resolve.js";
 
 const args = process.argv.slice(2);
 const repo = resolve(args[0]!);
@@ -219,133 +226,26 @@ function extract(path: string, root: TSNode): ShapedFragment[] {
 }
 
 // ------------------------------------------------------- import resolution
-// Roots: the repo, plus `src/` beside every pyproject.toml or setup.py.
-const roots = new Set<string>([""]);
-const dirsWithCode = new Set<string>([""]);
-for (const f of all) {
-  for (let d = dirname(f.path); d !== "."; d = dirname(d)) dirsWithCode.add(d);
-}
-for (const d of [...dirsWithCode].sort(compareStrings)) {
-  for (const marker of ["pyproject.toml", "setup.py", "setup.cfg"]) {
-    try {
-      statSync(join(repo, d, marker));
-      roots.add(d);
-      try {
-        if (statSync(join(repo, d, "src")).isDirectory()) roots.add(d === "" ? "src" : `${d}/src`);
-      } catch {}
-    } catch {}
-  }
-}
-const sortedRoots = [...roots].sort(compareStrings);
-const moduleToFile = new Map<string, string>();
-const fileToModule = new Map<string, string>();
-for (const root of sortedRoots) {
-  for (const { path } of files) {
-    const prefix = root === "" ? "" : `${root}/`;
-    if (!path.startsWith(prefix) || path.endsWith(".pyi")) continue;
-    let rel = path.slice(prefix.length).replace(/\.py$/, "");
-    if (rel.endsWith("/__init__") || rel === "__init__") rel = rel.slice(0, -"__init__".length).replace(/\/$/, "");
-    if (rel === "" || rel.includes("-") || rel.includes(".")) continue;
-    const mod = rel.split("/").join(".");
-    if (!moduleToFile.has(mod)) moduleToFile.set(mod, path);
-    if (!fileToModule.has(path)) fileToModule.set(path, mod);
-  }
-}
-
-type EdgeKind = "runtime" | "typeOnly" | "deferred";
+// The resolver lives in python-resolve.ts, which Task 1.2 checked against
+// grimp. Index only the analyzed files, so excluded files are not targets.
+const index = indexModules(
+  discoverRoots(repo, files.map((f) => f.path)),
+  files.map((f) => f.path),
+);
+const sortedRoots = index.roots;
 const edges = new Map<string, Map<string, Record<EdgeKind, number>>>();
 const importCounts = { runtime: 0, typeOnly: 0, deferred: 0, unresolvedRelative: 0 };
 
-function isTypeCheckingGuard(ifNode: TSNode): boolean {
-  const cond = ifNode.childForFieldName("condition");
-  return cond !== null && /(^|\.)TYPE_CHECKING$/.test(cond.text);
-}
-
-function contextOf(node: TSNode): EdgeKind {
-  let typeOnly = false;
-  for (let p = node.parent, child: TSNode = node; p !== null; child = p, p = p.parent) {
-    if (p.type === "function_definition" || p.type === "lambda") return "deferred";
-    if (p.type === "if_statement" && isTypeCheckingGuard(p)) {
-      // Only the consequence block. An `else:` under TYPE_CHECKING runs.
-      if (p.childForFieldName("consequence")?.id === child.id) typeOnly = true;
-    }
-  }
-  return typeOnly ? "typeOnly" : "runtime";
-}
-
-function addEdge(from: string, to: string | undefined, kind: EdgeKind) {
-  if (to === undefined || to === from) return;
-  let m = edges.get(from);
-  if (!m) edges.set(from, (m = new Map()));
-  let e = m.get(to);
-  if (!e) m.set(to, (e = { runtime: 0, typeOnly: 0, deferred: 0 }));
-  e[kind]++;
-  importCounts[kind]++;
-}
-
-/** The deepest prefix of `dotted` that names a module in the repo. */
-function deepest(dotted: string): string | undefined {
-  const parts = dotted.split(".");
-  for (let i = parts.length; i > 0; i--) {
-    const f = moduleToFile.get(parts.slice(0, i).join("."));
-    if (f) return f;
-  }
-  return undefined;
-}
-
 function collectImports(path: string, root: TSNode) {
-  const self = fileToModule.get(path);
-  const isPackage = path.endsWith("__init__.py");
-  const stack: TSNode[] = [root];
-  while (stack.length > 0) {
-    const n = stack.pop()!;
-    if (n.type === "import_statement") {
-      const kind = contextOf(n);
-      for (const name of n.namedChildren) {
-        if (!name) continue;
-        const dotted = name.type === "aliased_import" ? name.childForFieldName("name")?.text : name.text;
-        if (dotted) addEdge(path, deepest(dotted), kind);
-      }
-      continue;
-    }
-    if (n.type === "import_from_statement") {
-      const kind = contextOf(n);
-      const modNode = n.childForFieldName("module_name");
-      if (!modNode) continue;
-      let base: string | undefined;
-      if (modNode.type === "relative_import") {
-        const prefix = modNode.namedChildren.find((c) => c?.type === "import_prefix");
-        const level = prefix?.text.length ?? 0;
-        const rest = modNode.namedChildren.find((c) => c?.type === "dotted_name")?.text;
-        if (self === undefined) {
-          importCounts.unresolvedRelative++;
-          continue;
-        }
-        const pkg = self.split(".");
-        if (!isPackage) pkg.pop();
-        const up = pkg.slice(0, pkg.length - (level - 1));
-        if (level - 1 > pkg.length) {
-          importCounts.unresolvedRelative++;
-          continue;
-        }
-        base = [...up, ...(rest ? [rest] : [])].join(".");
-      } else {
-        base = modNode.text;
-      }
-      const names = n.childrenForFieldName("name").filter((c): c is TSNode => c !== null);
-      let any = false;
-      for (const nm of names) {
-        const leaf = nm.type === "aliased_import" ? nm.childForFieldName("name")?.text : nm.text;
-        const sub = leaf ? moduleToFile.get(base === "" ? leaf : `${base}.${leaf}`) : undefined;
-        if (sub) {
-          addEdge(path, sub, kind);
-          any = true;
-        }
-      }
-      if (!any && base !== "") addEdge(path, deepest(base), kind);
-      continue;
-    }
-    for (const c of n.namedChildren) if (c) stack.push(c);
+  const r = importsOf(path, root, index);
+  importCounts.unresolvedRelative += r.unresolvedRelative;
+  for (const s of r.sites) {
+    let m = edges.get(path);
+    if (!m) edges.set(path, (m = new Map()));
+    let e = m.get(s.target);
+    if (!e) m.set(s.target, (e = { runtime: 0, typeOnly: 0, deferred: 0 }));
+    e[s.kind]++;
+    importCounts[s.kind]++;
   }
 }
 
