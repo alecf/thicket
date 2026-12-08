@@ -25,10 +25,17 @@ const TYPE_ALIAS_ANNOTATION = /^(\w+\.)?TypeAlias$/;
  *
  *  - `packageBindings`. Telling a third-party package from the standard
  *    library needs a list of standard modules, and thicket has none.
- *  - `reexports`. Python has no `export … from`. Any `from x import y` in an
- *    `__init__.py` re-exports `y`, so a rule needs more care than TypeScript's.
+ *
+ * `reexports` holds what a re-export shim forwards, and nothing for any other
+ * file. Every module-level import in Python can be re-imported from the file
+ * that made it. Listing all of them would call every file a forwarder.
  */
-export function pythonSymbols(root: TSNode, sites: readonly ImportSite[]): FileSymbols {
+export function pythonSymbols(
+  root: TSNode,
+  sites: readonly ImportSite[],
+  /** What the file forwards when it is a re-export shim. See `isReexportShim`. */
+  reexports: readonly string[] = [],
+): FileSymbols {
   const bindings: ImportBinding[] = sites
     .filter((s) => s.local !== undefined && s.exported !== undefined)
     .sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
@@ -58,9 +65,34 @@ export function pythonSymbols(root: TSNode, sites: readonly ImportSite[]): FileS
     decls,
     typeNames,
     typesOnly: typeDecls > 0 && runtimeDecls === 0,
-    reexports: [],
+    reexports,
     uses: identifierUses(root),
   };
+}
+
+/** Every name the file's top-level statements declare. */
+export function topLevelNames(root: TSNode): Set<string> {
+  const names = new Set<string>();
+  for (const stmt of root.namedChildren) {
+    if (stmt !== null) for (const name of declared(stmt).names) names.add(name);
+  }
+  return names;
+}
+
+/**
+ * True when the file holds nothing but imports, `__all__`, a docstring and
+ * `TYPE_CHECKING` blocks. Such a file only forwards names, like a TypeScript
+ * barrel that is all `export … from`.
+ */
+export function isReexportShim(root: TSNode): boolean {
+  for (const stmt of root.namedChildren) {
+    if (stmt === null || IMPORTS.has(stmt.type) || stmt.type === "comment") continue;
+    if (isTypeCheckingGuard(stmt) || isDocstring(stmt)) continue;
+    const { names } = declared(stmt);
+    if (stmt.type === "expression_statement" && names.length === 1 && names[0] === "__all__") continue;
+    return false;
+  }
+  return true;
 }
 
 /** Names a top-level statement declares, and whether it declares a type. */

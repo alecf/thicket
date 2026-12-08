@@ -67,8 +67,10 @@ describe("openPythonProject", () => {
     expect(details("lib/shop/__init__.py").map((d) => d.target)).toEqual(["lib/shop/orders.py"]);
   });
 
-  it("reports no re-export shims, so no dissolve is proposed", () => {
-    for (const f of project.files()) expect(project.reexportsOf(f)).toEqual([]);
+  it("calls the package __init__.py a re-export shim, and no other file", () => {
+    // It holds one import and `__all__`, so it only forwards.
+    const shims = project.files().map((f) => [f.path, project.reexportsOf(f)] as const).filter(([, r]) => r.length > 0);
+    expect(shims).toEqual([["lib/shop/__init__.py", ["lib/shop/orders.py"]]]);
   });
 
   it("declares what each file defines, so the move search can run", () => {

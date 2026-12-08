@@ -10,9 +10,8 @@
 
 **Status:** Phases 0 and 1 are done. D1 was revised on 2026-12-08: Phases 2 and 3 (Python) are built in the TypeScript codebase now. Phase 4 (Go) waits. See §0 and §0.2.
 
-**Python is built.** Phases 2 and 3 landed on 2026-12-08, with three gaps:
+**Python is built.** Phases 2 and 3 landed on 2026-12-08, with three gaps. Task 3.3's dissolve is built: a module-level import forwards its name, and `reexportsOf` answers for a file of nothing but imports.
 
-- `reexportsOf` is empty for Python, so a Python tangle never gets a dissolve. Task 3.3's `__init__.py` dissolve is not built.
 - `symbolsOf` feeds the move search, with no package bindings. Python has no per-package manifest, so a move can cross what a reader sees as a package boundary. On django, one move puts an auth view helper in `django/shortcuts.py`.
 - The cut chooser ignores `deferred`. It still prefers a runtime edge over a deferred one. The heading's `at load time` count is the only place deferred imports change an answer.
 - The report guide does not mention Python. It sits at its 7000-token budget, and the tangle preamble already explains `deferred` whenever a report prints it.
