@@ -8,7 +8,7 @@
 
 **Read first:** `docs/PRD.md` §2.3, §4.1 and §5. AGENTS.md §1, §3, §4, §4b, §5 and §7. Most of the work in this plan is re-deriving AGENTS.md §4 for each new language.
 
-**Status:** Phases 0 and 1 are approved for the TypeScript codebase now. Phases 2 to 4 are the design for the Go rewrite. They are not built in TypeScript. See §0.
+**Status:** Phases 0 and 1 are done. D1 was revised on 2026-12-08: Phases 2 and 3 (Python) are built in the TypeScript codebase now. Phase 4 (Go) waits. See §0 and §0.2.
 
 ---
 
@@ -18,7 +18,7 @@ Recorded 2026-10-02.
 
 | # | Question | Decision | Why |
 |---|---|---|---|
-| D1 | How far does this go in the TypeScript codebase? | Phases 0 and 1 only. | thicket will be rewritten in Go once TypeScript 7.1 ships a Go API. Phase 0's profile and Phase 1's measurements carry over. Frontend code would be written twice. |
+| D1 | How far does this go in the TypeScript codebase? | Revised 2026-12-08: Phases 0 to 3. Python is built in TypeScript now. Go waits. | The first answer was Phases 0 and 1 only, because a Go rewrite would follow a Go API in TypeScript 7.1. 7.1 shipped a JavaScript API only, and Microsoft has set no date for a Go one. Phase 1 showed the Python rules are small and the resolver needs no runtime. The profile and the golden-file contract port to a rewrite, so only the parser layer would be written twice. |
 | D2 | Which language comes first? | Python. | Python has real import cycles, so all three pillars apply. `if TYPE_CHECKING:` maps onto the existing type-only edge logic. It tests the shared core harder than Go does. |
 | D3 | What does a repo with several languages get? | One merged report. | One file for the agent to read. Each finding names its language. Each language gets its own module graph (§3). |
 | D4 | How is Go source parsed? | `go/parser` and `go/ast` from the Go standard library. | The rewrite gets an exact Go parser for free. No cgo and no grammar files. Python is the only tree-sitter language. |
@@ -29,6 +29,15 @@ Recorded 2026-10-02.
 | D9 | Is the Go `if err != nil` idiom filtered? | Yes. Decided 2026-12-07 from Task 1.3. | It never reaches the default top 40, because the check is shorter than depth 3's line floor. At depths 4 and 5 it is the first finding in both samples. The filter is on by default and `--include-go-idioms` turns it off. It matches a fragment that is only an err check. |
 | D10 | When does Phase 0 land? | Now, as its own PR. | It changes no behavior and the determinism job checks it. |
 | D11 | What format do the profile contract tests use? | Data-driven golden files. | vitest reads them now. A Go test reads the same files after the rewrite. |
+
+### 0.2 Python in the TypeScript codebase
+
+Recorded 2026-12-08, when D1 was revised. These adapt Phases 2 and 3 to this codebase:
+
+- **tree-sitter runs as WASM.** `web-tree-sitter` and `tree-sitter-python` are runtime dependencies, pinned exactly. Only `src/extract/python/` imports `web-tree-sitter`, and `check:boundary` enforces it, as it does for `typescript`.
+- **The grammar ships as files beside the binary.** It is located from `process.execPath`, then from `node_modules`, the same fallthrough as tsgo (AGENTS.md §7). The packaged-binary CI job runs a Python directory.
+- **Profiles are chosen per file.** Shared code asks `profileFor(path)` or `profileForKind(kind)`. Python kinds carry the `py.` prefix, so a kind always names its language.
+- **The move search and dissolves are TypeScript-only for now.** A Python project reports no symbols and no re-export shims, so neither proposes anything for Python. The report says so once.
 
 ### 0.1 A PRD claim to revisit
 
