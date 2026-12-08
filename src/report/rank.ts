@@ -1,11 +1,13 @@
 import type { Cluster, Level, Occurrence } from "../fingerprint/cluster.js";
-import { typescript } from "../lang/typescript/profile.js";
+import { profileFor } from "../lang/registry.js";
 import { compareStrings } from "../order.js";
 import type { FindingContext } from "./context.js";
 import type { CoLocated, Variant } from "./variants.js";
 import type { Variation } from "./variation.js";
 
 export type Tag = "source" | "test" | "mixed";
+
+const isTestPath = (path: string) => profileFor(path).isTestPath(path);
 
 export interface Ranked {
   cluster: Cluster;
@@ -263,7 +265,7 @@ const FIELD_DRIFT_FLOOR = 0.25;
 
 /** Share of a cluster's occurrences that are not test files, in [0, 1]. */
 export function sourceShare(cluster: Cluster): number {
-  const source = cluster.occurrences.filter((o) => !typescript.isTestPath(o.filePath)).length;
+  const source = cluster.occurrences.filter((o) => !isTestPath(o.filePath)).length;
   return source / cluster.occurrences.length;
 }
 
@@ -283,7 +285,7 @@ export function isTestMajority(cluster: Cluster): boolean {
 }
 
 function tagOf(cluster: Cluster): Tag {
-  const tests = cluster.occurrences.filter((o) => typescript.isTestPath(o.filePath)).length;
+  const tests = cluster.occurrences.filter((o) => isTestPath(o.filePath)).length;
   if (tests === 0) return "source";
   if (tests === cluster.occurrences.length) return "test";
   return "mixed";

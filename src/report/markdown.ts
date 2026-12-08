@@ -8,7 +8,7 @@ import { FEEDBACK_HEADING, guideText } from "./guide.js";
 import type { ModuleEdge } from "../graph/build.js";
 import type { FileCycles } from "../graph/file-cycles.js";
 import type { Move, MoveHome } from "../graph/moves.js";
-import { typescript } from "../lang/typescript/profile.js";
+import { profileFor, profileForKind } from "../lang/registry.js";
 import { isTestMajority, type Ranked } from "./rank.js";
 
 /**
@@ -734,7 +734,7 @@ function duplicationBlock(r: Ranked, maxFiles?: number): string[] {
     `### ${c.id} · ${c.occurrences.length} copies${nearCount(r)} × ~${r.linesPerCopy} lines · ` +
       `~${r.recoverableLines} lines recoverable`,
     "",
-    `${c.level} · \`${typescript.canonicalKind(c.kind)}\`${tag}`,
+    `${c.level} · \`${profileForKind(c.kind).canonicalKind(c.kind)}\`${tag}`,
     "",
     ...contextLines(r),
     // An AST kind alone does not say whether a finding is worth acting on;
@@ -947,7 +947,8 @@ function dependentsLine(r: Ranked, d: Dependents): string | undefined {
 function excerptBlock(r: Ranked): string[] {
   const excerpt = r.excerpt ?? [];
   if (excerpt.length === 0) return [];
-  const language = typescript.fenceLanguage(r.cluster.occurrences[0]?.filePath ?? "");
+  const firstPath = r.cluster.occurrences[0]?.filePath ?? "";
+  const language = profileFor(firstPath).fenceLanguage(firstPath);
   const fence = fenceFor(excerpt);
   return [`${fence}${language}`, ...excerpt, fence, ""];
 }

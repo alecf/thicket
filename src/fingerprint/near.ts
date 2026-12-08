@@ -1,4 +1,4 @@
-import { typescript } from "../lang/typescript/profile.js";
+import { profileFor, profileForKind } from "../lang/registry.js";
 import { compareStrings } from "../order.js";
 import { MAX_LITERAL_SHARE_FOR_L1, type Cluster, type NearOccurrence, type Occurrence } from "./cluster.js";
 import type { ShapedFragment } from "./shape.js";
@@ -117,7 +117,7 @@ export function attachNear(
         // Tests neither take nor give near copies. Two tests with one harness
         // and different assertions look near, and they are different tests.
         // Judges rated 0 of 6 such near copies worth sharing.
-        if (typescript.isTestPath(f.filePath)) continue;
+        if (profileFor(f.filePath).isTestPath(f.filePath)) continue;
         // Overlapping ANOTHER finding's copy is allowed. Exact findings nest
         // the same way: a function's finding and its loop's finding are both
         // printed. A fragment that IS another finding's copy makes that
@@ -183,7 +183,7 @@ function eligible(f: ShapedFragment): boolean {
   return (
     f.literalShare < MAX_LITERAL_SHARE_FOR_L1 &&
     f.nodeCount >= MIN_NEAR_NODES &&
-    !typescript.nearExcluded.has(f.kind)
+    !profileForKind(f.kind).nearExcluded.has(f.kind)
   );
 }
 
