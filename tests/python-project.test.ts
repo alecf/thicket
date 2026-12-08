@@ -67,11 +67,13 @@ describe("openPythonProject", () => {
     expect(details("lib/shop/__init__.py").map((d) => d.target)).toEqual(["lib/shop/orders.py"]);
   });
 
-  it("reports no symbols and no re-export shims, so no move or dissolve is proposed", () => {
-    for (const f of project.files()) {
-      expect(project.reexportsOf(f)).toEqual([]);
-      expect(project.symbolsOf(f).decls.size).toBe(0);
-    }
+  it("reports no re-export shims, so no dissolve is proposed", () => {
+    for (const f of project.files()) expect(project.reexportsOf(f)).toEqual([]);
+  });
+
+  it("declares what each file defines, so the move search can run", () => {
+    const pricing = project.files().find((f) => f.path === "lib/shop/pricing.py")!;
+    expect([...project.symbolsOf(pricing).decls.keys()].sort()).toEqual(["PRICES", "price", "reprice_all"]);
   });
 });
 

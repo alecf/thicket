@@ -227,5 +227,6 @@ export const typescript: LanguageProfile = {
   nearExcluded: NEAR_EXCLUDED,
   callSites: CALL_SITES,
   isTestPath: (path) => TEST_PATTERN.test(path),
+  canHoldMovedCode: () => true,
   fenceLanguage: (path) => FENCE_LANGUAGE.get(path.split(".").pop() ?? "") ?? "",
 };

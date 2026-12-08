@@ -73,6 +73,12 @@ export interface LanguageProfile {
   isTestPath(path: string): boolean;
   /** Code fence language tag for an excerpt from `path`, or "" if none. */
   fenceLanguage(path: string): string;
+  /**
+   * Whether the move search may put moved code in this file. False for a
+   * Python `__init__.py`. It runs whenever any module of its package is
+   * imported, so code moved there loads with every sibling.
+   */
+  canHoldMovedCode(path: string): boolean;
 }
 
 /**

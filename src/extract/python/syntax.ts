@@ -209,7 +209,7 @@ function refine(node: TSNode): string {
   }
 }
 
-function isTypeClass(node: TSNode): boolean {
+export function isTypeClass(node: TSNode): boolean {
   const bases = node.childForFieldName("superclasses");
   if (bases !== null) {
     for (const base of bases.namedChildren) {

@@ -7,6 +7,7 @@ import type { ExcludedCounts, ImportDetail, Project } from "../ts-adapter.js";
 import type { FileHandle, FileSymbols } from "../types.js";
 import { pythonParser } from "./grammar.js";
 import { discoverRoots, fileReader, importSitesOf, indexModules, type ImportSite } from "./resolve.js";
+import { pythonSymbols } from "./symbols.js";
 import { PythonSourceFile } from "./syntax.js";
 
 export interface OpenPythonOptions {
@@ -57,16 +58,6 @@ export function pythonFilesUnder(root: string): string[] {
   return out.sort(compareStrings);
 }
 
-const NO_SYMBOLS: FileSymbols = {
-  bindings: [],
-  packageBindings: [],
-  decls: new Map(),
-  typeNames: new Set(),
-  typesOnly: false,
-  reexports: [],
-  uses: [],
-};
-
 /**
  * The Python files under `root`, as a `Project`.
  *
@@ -76,8 +67,9 @@ const NO_SYMBOLS: FileSymbols = {
  * Not yet answered for Python, so the report says nothing rather than
  * something wrong (multi-language plan, §0.2):
  *
- *  - `symbolsOf` is empty, so the move search proposes no move.
  *  - `reexportsOf` is empty, so no edge is offered as a dissolve.
+ *  - `symbolsOf` has no package bindings and no re-exports. See
+ *    `pythonSymbols`.
  */
 export async function openPythonProject(root: string, opts: OpenPythonOptions = {}): Promise<Project> {
   const parser = await pythonParser();
@@ -125,16 +117,20 @@ export async function openPythonProject(root: string, opts: OpenPythonOptions = 
   // Resolved up front, one parse per file, as the TypeScript adapter resolves
   // every specifier before any walk runs (AGENTS.md §2).
   const details = new Map<string, ImportDetail[]>();
+  const sites = new Map<string, ImportSite[]>();
   for (const file of files) {
     const tree = parser.parse((file.sourceFile as PythonSourceFile).text);
     if (tree === null) throw new Error(`tree-sitter returned no tree for ${file.path}`);
     try {
-      details.set(file.path, aggregate(importSitesOf(file.path, tree.rootNode, index)));
+      const fileSites = importSitesOf(file.path, tree.rootNode, index);
+      sites.set(file.path, fileSites);
+      details.set(file.path, aggregate(fileSites));
     } finally {
       tree.delete();
     }
   }
 
+  const symbols = new Map<string, FileSymbols>();
   return {
     root,
     excluded,
@@ -146,7 +142,21 @@ export async function openPythonProject(root: string, opts: OpenPythonOptions = 
     importsOf: (file) => (details.get(file.path) ?? []).map((d) => d.target),
     importDetailsOf: (file) => details.get(file.path) ?? [],
     reexportsOf: () => [],
-    symbolsOf: () => NO_SYMBOLS,
+    // Built on first use and kept, as the TypeScript adapter does. Only the
+    // files of a tangle are asked, so most files are never parsed again.
+    symbolsOf: (file) => {
+      const hit = symbols.get(file.path);
+      if (hit !== undefined) return hit;
+      const tree = parser.parse((file.sourceFile as PythonSourceFile).text);
+      if (tree === null) throw new Error(`tree-sitter returned no tree for ${file.path}`);
+      try {
+        const found = pythonSymbols(tree.rootNode, sites.get(file.path) ?? []);
+        symbols.set(file.path, found);
+        return found;
+      } finally {
+        tree.delete();
+      }
+    },
     close: async () => {},
   };
 }

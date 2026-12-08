@@ -7,6 +7,8 @@ import { combineProjects } from "../src/extract/composite.js";
 import { openPythonProject } from "../src/extract/python/project.js";
 import { openProject } from "../src/extract/ts-adapter.js";
 import { buildModuleGraph } from "../src/graph/build.js";
+import { homeContext, newFile } from "../src/graph/moves.js";
+import { buildPackages } from "../src/graph/packages.js";
 import { chooseLanguages, runReport } from "../src/run.js";
 import { main } from "../src/cli.js";
 import type { Project } from "../src/extract/ts-adapter.js";
@@ -76,6 +78,15 @@ describe("a Python run", () => {
     expect(cycle!.runtimeModules).toBe(2);
     // pricing -> orders is inside a function, so nothing is circular at load time.
     expect(cycle!.loadTimeModules).toBe(1);
+    // The move search reads Python symbols like TypeScript ones. Moving
+    // `price` and the table it reads into orders.py removes orders -> pricing.
+    expect(cycle!.move).toMatchObject({
+      owner: "lib/shop/pricing.py",
+      seeds: ["price"],
+      helpers: ["PRICES"],
+      removes: [{ from: "lib/shop/orders.py", to: "lib/shop/pricing.py" }],
+      home: { file: "lib/shop/orders.py", kind: "user" },
+    });
     const deferred = cycle!.edges.filter((e) => e.deferred !== undefined);
     expect(deferred.map((e) => [e.from, e.to, e.deferred])).toEqual([
       ["lib/shop/pricing.py", "lib/shop/orders.py", 1],
@@ -218,5 +229,24 @@ describe("--language", () => {
     } finally {
       stderr.mockRestore();
     }
+  });
+});
+
+describe("the move search over Python", () => {
+  it("keeps moved code out of a package __init__.py", async () => {
+    // `discounted` imports `clamp` through `pkg/__init__.py`, which makes that
+    // file a home the moved code already reaches. It runs on every import of
+    // the package, so the search must pick the user instead.
+    const dir = fileURLToPath(new URL("./fixtures/python-moves", import.meta.url));
+    const { json } = await runReport({ ...OPTIONS, dir });
+    expect(json.cycles.map((c) => c.move)).toMatchObject([
+      { owner: "pkg/pricing.py", seeds: ["discounted"], home: { file: "pkg/orders.py", kind: "user" } },
+    ]);
+  });
+
+  it("names a new file with the owner's extension", () => {
+    const ctx = homeContext(["pkg/owner.py"], () => [], buildPackages(["pkg/owner.py"], () => [], () => undefined));
+    expect(newFile("pkg/owner.py", "tagged", [], ctx)).toBe("pkg/tagged.py");
+    expect(newFile("src/owner.tsx", "tagged", [], ctx)).toBe("src/tagged.tsx");
   });
 });

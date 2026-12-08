@@ -36,6 +36,20 @@ export interface ImportSite {
   /** Repo-relative path of the imported module's file. */
   target: string;
   kind: EdgeKind;
+  /**
+   * The name this import binds in the importing file. `m` in `import a.b as m`
+   * and `a` in `import a.b`. Absent for `from a import *`, which binds names
+   * thicket cannot list without reading the target.
+   */
+  local?: string;
+  /**
+   * The name taken from the target: `X` in `from a import X`. `*` when the
+   * binding is the module itself, as in `import a.b` or a submodule named in
+   * `from a import b`.
+   */
+  exported?: string;
+  /** Offset of the imported name in the importing file. Orders the bindings. */
+  at?: number;
 }
 
 export interface ModuleIndex {
@@ -192,8 +206,12 @@ export function importSitesOf(path: string, root: TSNode, index: ModuleIndex): I
     }
     return undefined;
   };
-  const add = (target: string | undefined, kind: EdgeKind) => {
-    if (target !== undefined && target !== path) sites.push({ target, kind });
+  const add = (
+    target: string | undefined,
+    kind: EdgeKind,
+    bound?: { local: string; exported: string; at: number },
+  ) => {
+    if (target !== undefined && target !== path) sites.push({ target, kind, ...bound });
   };
 
   const stack: TSNode[] = [root];
@@ -203,8 +221,12 @@ export function importSitesOf(path: string, root: TSNode, index: ModuleIndex): I
       const kind = contextOf(n);
       for (const name of n.childrenForFieldName("name")) {
         if (name === null) continue;
-        const dotted = name.type === "aliased_import" ? name.childForFieldName("name")?.text : name.text;
-        if (dotted !== undefined) add(deepest(dotted), kind);
+        const aliased = name.type === "aliased_import";
+        const dotted = aliased ? name.childForFieldName("name")?.text : name.text;
+        if (dotted === undefined) continue;
+        // `import a.b` binds `a`. `import a.b as m` binds `m`.
+        const local = aliased ? name.childForFieldName("alias")?.text : dotted.split(".")[0];
+        add(deepest(dotted), kind, local === undefined ? undefined : { local, exported: "*", at: name.startIndex });
       }
       continue;
     }
@@ -232,9 +254,15 @@ export function importSitesOf(path: string, root: TSNode, index: ModuleIndex): I
         continue;
       }
       for (const nm of names) {
-        const leaf = nm.type === "aliased_import" ? nm.childForFieldName("name")?.text : nm.text;
-        const sub = leaf === undefined ? undefined : moduleToFile.get(base === "" ? leaf : `${base}.${leaf}`);
-        add(sub ?? (base === "" ? undefined : deepest(base)), kind);
+        const aliased = nm.type === "aliased_import";
+        const leaf = aliased ? nm.childForFieldName("name")?.text : nm.text;
+        if (leaf === undefined) continue;
+        const local = (aliased ? nm.childForFieldName("alias")?.text : undefined) ?? leaf;
+        const sub = moduleToFile.get(base === "" ? leaf : `${base}.${leaf}`);
+        // A submodule binds the module itself. Anything else is a name the
+        // base module defines.
+        if (sub !== undefined) add(sub, kind, { local, exported: "*", at: nm.startIndex });
+        else if (base !== "") add(deepest(base), kind, { local, exported: leaf, at: nm.startIndex });
       }
       continue;
     }

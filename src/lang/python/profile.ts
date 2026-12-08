@@ -142,4 +142,5 @@ export const python: LanguageProfile = {
   callSites: CALL_SITES,
   isTestPath: (path) => TEST_PATTERN.test(path),
   fenceLanguage: () => "python",
+  canHoldMovedCode: (path) => !/(^|\/)__init__\.py$/.test(path),
 };
