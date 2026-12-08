@@ -80,6 +80,15 @@ export interface ImportDetail {
   passThrough: number;
   /** Where most of those forwarded bindings actually come from, if any do. */
   origin?: string;
+  /**
+   * How many of `symbols` are imported inside a function body. Python only.
+   *
+   * Such an import runs when the function is called, not when the module
+   * loads, so it cannot fail at module load. It is still a dependency, so it
+   * is not folded into `erased`, which would tell the reader the edge
+   * vanishes (multi-language plan, D8). Absent means none.
+   */
+  deferred?: number;
 }
 
 export interface Project {
