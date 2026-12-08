@@ -57,6 +57,8 @@ for (const { platform, arch } of PLATFORMS) {
   mkdirSync(dest, { recursive: true });
   cpSync(join(source, "thicket"), join(dest, "thicket"));
   cpSync(join(source, "tsgo"), join(dest, "tsgo"), { recursive: true });
+  // Beside the binary, where `grammar.ts` looks through `process.execPath`.
+  cpSync(join(source, "tree-sitter"), join(dest, "tree-sitter"), { recursive: true });
   cpSync(join(repoRoot, "LICENSE"), join(dest, "LICENSE"));
   writeFileSync(
     join(dest, "package.json"),
@@ -76,7 +78,7 @@ for (const { platform, arch } of PLATFORMS) {
         // skips them there. Older clients still install it, which is why the
         // launcher also falls back when the binary will not start.
         ...(platform === "linux" ? { libc: ["glibc"] } : {}),
-        files: ["thicket", "tsgo", "LICENSE"],
+        files: ["thicket", "tsgo", "tree-sitter", "LICENSE"],
       },
       null,
       2,
@@ -179,6 +181,12 @@ try {
   process.exit(1);
 }
 
+// The fallback bundles web-tree-sitter, so no package on disk holds the
+// grammar. Under node, \`process.execPath\` is node itself, so the packaged
+// lookup fails too. The thin package ships the two .wasm files, and the
+// environment variable points the fallback at them. A caller's own setting wins.
+process.env.THICKET_TREE_SITTER ??= join(dirname(fileURLToPath(import.meta.url)), "..", "tree-sitter");
+
 // Spawned rather than imported: cli.ts runs main() only when it is the entry
 // point, so importing it here would exit 0 having printed nothing at all.
 run(process.execPath, [
@@ -188,6 +196,13 @@ run(process.execPath, [
 `,
 );
 
+// One copy serves every platform: both files are WebAssembly. Taken from the
+// first platform's staged binary so the npm package ships the same bytes.
+cpSync(
+  join(binRoot, `thicket-${VERSION}-${PLATFORMS[0]!.platform}-${PLATFORMS[0]!.arch}`, "tree-sitter"),
+  join(thin, "tree-sitter"),
+  { recursive: true },
+);
 cpSync(join(repoRoot, "README.md"), join(thin, "README.md"));
 cpSync(join(repoRoot, "LICENSE"), join(thin, "LICENSE"));
 
@@ -202,7 +217,7 @@ writeFileSync(
       repository: REPOSITORY,
       type: "module",
       bin: { thicket: "./bin/thicket.js" },
-      files: ["bin", "fallback.js", "README.md", "LICENSE"],
+      files: ["bin", "fallback.js", "tree-sitter", "README.md", "LICENSE"],
       engines: { node: ">=24" },
       optionalDependencies,
       // Optional rather than a dependency: only the JS fallback needs it, and

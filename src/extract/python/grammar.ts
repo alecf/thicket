@@ -52,11 +52,21 @@ export function resolveGrammarFiles(opts: {
   const runtime = join(packaged, RUNTIME_WASM);
   const python = join(packaged, PYTHON_WASM);
   if (opts.exists(runtime) && opts.exists(python)) return { runtime, python, source: "packaged" };
-  return {
-    runtime: opts.resolvePackageFile(`web-tree-sitter/${RUNTIME_WASM}`),
-    python: opts.resolvePackageFile(`tree-sitter-python/${PYTHON_WASM}`),
-    source: "node_modules",
-  };
+  try {
+    return {
+      runtime: opts.resolvePackageFile(`web-tree-sitter/${RUNTIME_WASM}`),
+      python: opts.resolvePackageFile(`tree-sitter-python/${PYTHON_WASM}`),
+      source: "node_modules",
+    };
+  } catch {
+    // A require stack names none of the three places, so it cannot tell the
+    // reader which one to fix.
+    throw new Error(
+      `Python analysis needs ${RUNTIME_WASM} and ${PYTHON_WASM}. thicket looked in ` +
+        `${TREE_SITTER_ENV_VAR}, in ${packaged}, and in node_modules. ` +
+        `Reinstall thicket, or set ${TREE_SITTER_ENV_VAR} to a directory holding both files.`,
+    );
+  }
 }
 
 const require = createRequire(import.meta.url);
