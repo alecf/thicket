@@ -219,6 +219,7 @@ export const typescript: LanguageProfile = {
   isIdentifier: (kind) => kind === SyntaxKind.Identifier,
   isLiteral: (kind) => LITERAL_KINDS.has(kind),
   isIgnored: (kind) => IGNORED_KINDS.has(kind),
+  isToken: () => false,
   canonicalKind,
   isTypeKind,
   nameHolders: NAME_HOLDERS,

@@ -87,7 +87,9 @@ export function extractFragments(file: FileHandle, opts: ExtractOptions): Fragme
     const kind = profile.kindName(node);
     const l0: string[] = [kind];
     const l1: string[] = [kind];
-    let nodeCount = 1;
+    // A token reaches the stream but adds nothing to the size. See `isToken`.
+    const token = profile.isToken(node.kind);
+    let nodeCount = token ? 0 : 1;
     let childCount = 0;
     let identifiers = 0;
     let literals = 0;
@@ -115,7 +117,7 @@ export function extractFragments(file: FileHandle, opts: ExtractOptions): Fragme
       }
     }
 
-    if (nodeCount >= opts.minNodes && !profile.isIgnored(node.kind)) {
+    if (!token && nodeCount >= opts.minNodes && !profile.isIgnored(node.kind)) {
       const start = node.getStart();
       const end = node.getEnd();
       const named = identifiers + literals;

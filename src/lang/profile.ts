@@ -35,6 +35,15 @@ export interface LanguageProfile {
   isLiteral(kind: number): boolean;
   /** True for a kind that never becomes a fragment. */
   isIgnored(kind: number): boolean;
+  /**
+   * True for a token the stream keeps but the node count skips.
+   *
+   * Python's tree holds operators and keywords as unnamed nodes. They must
+   * reach the stream, or `a + 1` matches `a - 1`. They must not count as
+   * nodes, because `minNodes` was calibrated on TypeScript trees, which hold
+   * no keyword nodes. TypeScript has no such kind.
+   */
+  isToken(kind: number): boolean;
 
   /** Display name for a kind as the token stream spells it. */
   canonicalKind(name: string): string;

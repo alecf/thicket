@@ -21,15 +21,15 @@
     "site:build": "bun site/build.mjs"
   },
   "dependencies": {
+    "tree-sitter-python": "0.25.0",
     "typescript": "7.1.1-rc",
+    "web-tree-sitter": "0.27.2",
     "xxhash-wasm": "^1.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "husky": "^9.1.7",
     "tree-sitter-go": "0.25.0",
-    "tree-sitter-python": "0.25.0",
-    "vitest": "^5.0.3",
-    "web-tree-sitter": "0.27.2"
+    "vitest": "^5.0.3"
   }
 }

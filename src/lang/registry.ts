@@ -1,4 +1,6 @@
 import type { LanguageProfile } from "./profile.js";
+import { PREFIX } from "./python/kinds.js";
+import { python } from "./python/profile.js";
 import { typescript } from "./typescript/profile.js";
 
 /**
@@ -20,7 +22,7 @@ interface Entry {
   profile: LanguageProfile;
 }
 
-const ENTRIES: Entry[] = [];
+const ENTRIES: Entry[] = [{ kindPrefix: PREFIX, extensions: ["py", "pyi"], profile: python }];
 
 /** TypeScript answers for anything no other language claims. */
 const FALLBACK: LanguageProfile = typescript;
