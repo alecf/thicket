@@ -16,6 +16,12 @@ import type { Node } from "../extract/types.js";
  */
 export interface LanguageProfile {
   /**
+   * The language's name in the report: `typescript` or `python`. It labels a
+   * finding's language in the JSON, and it prefixes a module id when two
+   * languages share a run (multi-language plan, D3).
+   */
+  name: string;
+  /**
    * The name a node is written as in the token stream.
    *
    * Takes the node, not just its kind, because some rules need context the

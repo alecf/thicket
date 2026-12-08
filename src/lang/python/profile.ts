@@ -129,6 +129,7 @@ const TYPE_KINDS: ReadonlySet<string> = new Set([REFINED.typeClass, py("type_ali
 const TEST_PATTERN = /(^|\/)(tests?|testing)\/|(^|\/)test_[^/]*\.pyi?$|_tests?\.pyi?$|(^|\/)conftest\.py$/;
 
 export const python: LanguageProfile = {
+  name: "python",
   kindName: (node) => kindNameOf(node.kind),
   isIdentifier: (kind) => kind === IDENTIFIER,
   isLiteral: (kind) => LITERALS.has(kind),

@@ -1,4 +1,5 @@
 import type { Project } from "../extract/ts-adapter.js";
+import { profileFor } from "../lang/registry.js";
 import { compareStrings, heaviestKey, mostFrequent } from "../order.js";
 import {
   selectGranularity,
@@ -72,6 +73,12 @@ export interface ModuleEdge {
    * Such an edge is not a runtime dependency at all, so a cycle built from them
    * has no initialization hazard and is usually fixed by moving a types file.
    */
+  /**
+   * Bindings imported inside a function body, counted apart from `erased`.
+   * Python only. Such an import runs when the function is called, not when
+   * the module loads, so it cannot fail at import time. Absent when zero.
+   */
+  deferred?: number;
   typeOnly: boolean;
 }
 
@@ -130,27 +137,8 @@ function topTargetOf(targets: ReadonlyMap<string, number>): { path: string; weig
 export function buildModuleGraph(project: Project, opts: GraphOptions = {}): ModuleGraph {
   const paths = project.files().map((f) => f.path);
 
-  let moduleOf: Record<string, string>;
-  let label: string;
   const g = opts.granularity ?? "auto";
-  if (g === "file") {
-    moduleOf = Object.fromEntries(paths.map((p) => [p, p]));
-    label = "file";
-  } else if (g === "dir") {
-    moduleOf = groupByDirectory(paths);
-    label = "dir";
-  } else if (typeof g === "number") {
-    moduleOf = groupByDepth(paths, g);
-    label = `dir:${g}`;
-  } else {
-    const ws = opts.workspaces;
-    const chosen =
-      ws !== undefined && ws.dirs.length > 1
-        ? selectGranularityAcross(workspaceGroups(paths, ws.dirs), ws.repoFileCount)
-        : selectGranularity(paths);
-    moduleOf = chosen.moduleOf;
-    label = chosen.label;
-  }
+  const { moduleOf, label } = groupAcrossLanguages(paths, g, opts.workspaces);
 
   const weights = new Map<
     string,
@@ -163,6 +151,7 @@ export function buildModuleGraph(project: Project, opts: GraphOptions = {}): Mod
       targets: Map<string, number>;
       passThrough: number;
       origins: string[];
+      deferred: number;
     }
   >();
   for (const file of project.files()) {
@@ -195,6 +184,7 @@ export function buildModuleGraph(project: Project, opts: GraphOptions = {}): Mod
         // One runtime import anywhere across the module pair makes the whole
         // edge real, however many type-only imports accompany it.
         typeOnly: (prior?.typeOnly ?? true) && erasable,
+        deferred: (prior?.deferred ?? 0) + (detail.deferred ?? 0),
       });
     }
   }
@@ -220,6 +210,7 @@ export function buildModuleGraph(project: Project, opts: GraphOptions = {}): Mod
         passThrough: edge.passThrough,
         ...(edge.origins.length > 0 ? { origin: mostFrequent(edge.origins) } : {}),
         typeOnly: edge.typeOnly,
+        ...(edge.deferred > 0 ? { deferred: edge.deferred } : {}),
       };
     })
     .sort((a, b) => compareStrings(a.from, b.from) || compareStrings(a.to, b.to));
@@ -228,4 +219,66 @@ export function buildModuleGraph(project: Project, opts: GraphOptions = {}): Mod
   for (const e of edges) adjacency.get(e.from)!.push(e.to);
 
   return { granularity: label, modules, edges, adjacency, moduleOf };
+}
+
+/** Files grouped into modules at one granularity, as `buildModuleGraph` labels it. */
+function groupOneLanguage(
+  paths: readonly string[],
+  g: "auto" | "file" | "dir" | number,
+  workspaces: GraphOptions["workspaces"],
+): { moduleOf: Record<string, string>; label: string } {
+  if (g === "file") return { moduleOf: Object.fromEntries(paths.map((p) => [p, p])), label: "file" };
+  if (g === "dir") return { moduleOf: groupByDirectory([...paths]), label: "dir" };
+  if (typeof g === "number") return { moduleOf: groupByDepth([...paths], g), label: `dir:${g}` };
+  const chosen =
+    workspaces !== undefined && workspaces.dirs.length > 1
+      ? selectGranularityAcross(workspaceGroups([...paths], workspaces.dirs), workspaces.repoFileCount)
+      : selectGranularity([...paths]);
+  return { moduleOf: chosen.moduleOf, label: chosen.label };
+}
+
+/**
+ * Modules for a run that may hold several languages.
+ *
+ * One language groups as it always has. With several, each language groups
+ * on its own, and every module id outside TypeScript carries the language as
+ * a prefix: `python:lib/shop`. Without the split, `src/` holding both `.ts`
+ * and `.py` files would be one module, and a TypeScript file would seem to
+ * depend on Python. Imports never cross languages, so the prefix keeps two
+ * graphs apart under one report (multi-language plan, D3).
+ *
+ * File granularity needs no prefix, because a path already names its
+ * language. Workspace grouping applies to TypeScript only, since workspaces
+ * come from package manifests.
+ *
+ * With several languages the label is the TypeScript one, or the first
+ * language's when there is no TypeScript.
+ */
+function groupAcrossLanguages(
+  paths: readonly string[],
+  g: "auto" | "file" | "dir" | number,
+  workspaces: GraphOptions["workspaces"],
+): { moduleOf: Record<string, string>; label: string } {
+  const byLanguage = new Map<string, string[]>();
+  for (const p of paths) {
+    const name = profileFor(p).name;
+    const list = byLanguage.get(name);
+    if (list === undefined) byLanguage.set(name, [p]);
+    else list.push(p);
+  }
+  if (byLanguage.size <= 1 || g === "file") {
+    const only = [...byLanguage.keys()][0];
+    return groupOneLanguage(paths, g, only === undefined || only === "typescript" ? workspaces : undefined);
+  }
+  const moduleOf: Record<string, string> = {};
+  let label: string | undefined;
+  for (const name of [...byLanguage.keys()].sort(compareStrings)) {
+    const ts = name === "typescript";
+    const grouped = groupOneLanguage(byLanguage.get(name)!, g, ts ? workspaces : undefined);
+    if (ts || label === undefined) label = grouped.label;
+    for (const [path, mod] of Object.entries(grouped.moduleOf)) {
+      moduleOf[path] = ts ? mod : `${name}:${mod}`;
+    }
+  }
+  return { moduleOf, label: label! };
 }

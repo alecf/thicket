@@ -193,6 +193,7 @@ bun run thicket diff before.json after.json
 | `--filter <pattern>` | Analyze only these workspaces. Match by package name or `./path`. `*` is a wildcard and a leading `!` removes matches. **Repeatable**, applied in order. |
 | `--no-workspaces` | Ignore workspace manifests and analyze `<dir>/tsconfig.json` alone. |
 | `--config <path>` | tsconfig to analyze, instead of finding them. **Repeatable.** A solution-style config that owns no files and only lists `references` is expanded. |
+| `--language <lang>` | Analyze only this language: `typescript` or `python`. **Repeatable.** By default thicket analyzes every language it finds in `[dir]`. `--config` means TypeScript. |
 | `--depth <1..5>` | How deep to look. Sets the smallest fragment size and the findings cap per section. Default `3`. |
 | `--min-nodes <n>` | Set the smallest fragment size in AST nodes, overriding `--depth`. Smaller means more and finer candidates. |
 | `--min-lines <n>` | Set the smallest fragment size in lines, overriding `--depth`. The node count does not control this, because 15 AST nodes can fit on one line. Extracting a one-line shape always costs more than it saves. |

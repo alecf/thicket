@@ -215,6 +215,7 @@ const FENCE_LANGUAGE: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const typescript: LanguageProfile = {
+  name: "typescript",
   kindName: (node) => SyntaxKind[node.kind] ?? `Unknown${node.kind}`,
   isIdentifier: (kind) => kind === SyntaxKind.Identifier,
   isLiteral: (kind) => LITERAL_KINDS.has(kind),

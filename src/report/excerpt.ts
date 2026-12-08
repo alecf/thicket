@@ -40,7 +40,15 @@ export function excerptOf(
   // Measured over ALL the fragment's lines rather than the shown ones, so the
   // indentation a reader sees does not shift when `maxLines` happens to cut
   // above the closing brace.
+  //
+  // The first line does count when the fragment starts its line, because then
+  // its column is real indentation. Python needs this: a block has no closing
+  // brace back at the opening depth, so without it the continuation lines of
+  // a `def` would sit flush with the `def` itself.
   let indent = Number.POSITIVE_INFINITY;
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const lead = text.slice(lineStart, start);
+  if (lead.trim() === "") indent = lead.length;
   for (const line of all.slice(1)) {
     if (line.trim() === "") continue;
     indent = Math.min(indent, line.length - line.trimStart().length);
