@@ -10,6 +10,14 @@
 
 **Status:** Phases 0 and 1 are done. D1 was revised on 2026-12-08: Phases 2 and 3 (Python) are built in the TypeScript codebase now. Phase 4 (Go) waits. See §0 and §0.2.
 
+**Python is built.** Phases 2 and 3 landed on 2026-12-08, with three gaps:
+
+- `symbolsOf` and `reexportsOf` are empty for Python. A Python tangle gets an edge cut, never a move or a dissolve. Task 3.3's `__init__.py` dissolve is not built.
+- The cut chooser ignores `deferred`. It still prefers a runtime edge over a deferred one. The heading's `at load time` count is the only place deferred imports change an answer.
+- The report guide does not mention Python. It sits at its 7000-token budget, and the tangle preamble already explains `deferred` whenever a report prints it.
+
+The four public samples from Task 1.1 run end to end. Poetry's 61-module tangle reads `49 at runtime · nothing at load time`.
+
 ---
 
 ## 0. Decisions

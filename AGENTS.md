@@ -4,7 +4,7 @@ Guidance for AI agents (and humans) working in this repository.
 
 ## What this is
 
-`thicket` is a CLI that analyzes a TypeScript codebase and emits a deterministic plaintext complexity report for an LLM to consume inside a refactoring loop. It reports **candidates**; something else does the judging and the editing.
+`thicket` is a CLI that analyzes a TypeScript or Python codebase and emits a deterministic plaintext complexity report for an LLM to consume inside a refactoring loop. It reports **candidates**; something else does the judging and the editing.
 
 **Read [`docs/PRD.md`](docs/PRD.md) before making design decisions.** Nearly every choice in it is backed by a measurement, and several of those measurements overturned the obvious answer. If you find yourself about to argue for Go, tree-sitter, or embeddings, the PRD already covers why each was rejected.
 
@@ -14,7 +14,8 @@ Work is tracked in [`docs/plans/2026-08-09-thicket-v1.md`](docs/plans/2026-08-09
 
 ```
 src/extract/     TS API adapter, fragment extraction, import resolution
-src/lang/        language profiles: the rules that name syntax kinds
+src/extract/python/  tree-sitter parsing, the Python project, the grimp-checked resolver
+src/lang/        language profiles: the rules that name syntax kinds, one directory per language
 src/fingerprint/ normalization ladder (L0/L1), hashing, clustering
 src/graph/       module grouping, Tarjan SCC, propagation cost
 src/cache/       node:sqlite content-addressed store
@@ -152,6 +153,8 @@ The report must be a pure function of `(source content, config, thicket version)
 The 7.1 entry points dropped the `unstable/` prefix in the beta, but the beta post gives no stability guarantee. The API still changes between nightlies. Everything downstream consumes the `SourceModel` interface (PRD §4.1), so an API change touches one file. The `typescript` dependency is **pinned exactly**, not caret-ranged.
 
 **One exception: the TypeScript language profile.** `src/lang/typescript/` imports `SyntaxKind` from `typescript/ast`. It needs the enum values, because rules must match kinds by value (§3). It makes no client calls. Before it existed, `fingerprint/` and `report/` imported `SyntaxKind` in two files and spelled kind names in two more. Now the profile holds every rule that names a kind. A compiler migration changes the adapter and the profile, and nothing else. The move from the August nightly to `7.1.0-beta` proved this: the only source edits were in `ts-adapter.ts` and the two profile files. The move to `7.1.1-rc` needed no source edits at all. `bun run check:boundary` enforces this in CI. It fails on any import of `typescript` outside `src/extract/` and `src/lang/typescript/`, type-only imports included.
+
+**Python has the same seal.** Only `src/extract/python/` imports `web-tree-sitter` or a `tree-sitter-*` grammar, and `check:boundary` enforces that too. Python kinds are interned strings with a `py.` prefix, and `src/lang/python/` names them. Shared code asks `profileFor(path)` or `profileForKind(kind)` for the rules. It never asks which language it is looking at. The plan is `docs/plans/2026-10-01-multi-language.md`.
 
 The seal earned its keep when the runtime moved to Bun. `typescript/sync` cannot run there at all: it spawns the `tsgo` server and does blocking RPC over `child.stdout._handle.fd`, a Node internal Bun does not expose, and its client refuses the alternative (`"Socket connections are not yet supported in the sync client"`). The fix was `typescript/async`, which talks over the child's *streams* — six awaits in `ts-adapter.ts` and nothing else in the repository changed. The sync API is auto-generated from the async one, so the two are the same surface with `Promise` wrappers, and AST materialization makes no client calls at all: a source file arrives as one payload and the tree materializes locally, which is why `walk`, `forEachChildSafe` and fragment extraction stayed synchronous.
 
@@ -344,6 +347,12 @@ and it cannot be engineered away from this side.
   degrade — it panics with `bundled: …/lib.d.ts does not exist; this executable
   may be misplaced`. So the shipping unit is a directory: the binary, `tsgo/tsc`,
   and ~110 declaration files. 24MB and 3.9MB respectively, per platform.
+- **The Python grammar ships the same way.** `tree-sitter/` beside the binary
+  holds `web-tree-sitter.wasm` and `tree-sitter-python.wasm`. They are
+  WebAssembly, so one copy serves every platform. The npm JS fallback bundles
+  web-tree-sitter, so no package on disk holds the grammar there. Its launcher
+  sets `THICKET_TREE_SITTER` to the copy the thin package ships. The CI package
+  job renders a Python fixture through every path for this reason.
 - **Locate it from `process.execPath`, never `import.meta.url`.** The latter is
   virtual inside a bundle. `execPath` also resolves *through* a symlink to the
   real file, which is the only reason a Homebrew `bin/` → `libexec/` symlink

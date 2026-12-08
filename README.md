@@ -1,6 +1,6 @@
 # thicket
 
-A CLI that analyzes a TypeScript codebase and emits a **deterministic plaintext complexity report**, designed to be read by an LLM inside a refactoring loop.
+A CLI that analyzes a TypeScript or Python codebase and emits a **deterministic plaintext complexity report**, designed to be read by an LLM inside a refactoring loop.
 
 ```
 thicket report → LLM picks targets → LLM refactors → thicket report → …
@@ -161,6 +161,23 @@ bun run thicket ./packages/web > report.md
 ```
 
 thicket finds the tsconfig files itself. It reads `package.json` and `pnpm-workspace.yaml` for declared workspaces, then analyzes each workspace's config. If there are no workspaces, it uses `<dir>/tsconfig.json`. `--no-workspaces` skips the manifests entirely.
+
+### Python
+
+thicket analyzes Python too. A directory that holds `.py` files gets Python analysis with no flag. A directory that holds both languages gets one report over both. `--language` picks one:
+
+```bash
+bun run thicket ./service --language python
+```
+
+Python needs no project file. thicket reads every `.py` file under the directory. It skips hidden directories, `__pycache__`, `venv` and `site-packages`. It finds import roots from `pyproject.toml`, `setup.cfg` and `setup.py`, and from a `src/` directory beside them. It also reads the package directories a build backend declares, such as setuptools' `where = ["lib"]`. The resolver agreed with [grimp](https://github.com/python-grimp/grimp) on every import site of four public projects.
+
+Python adds two things to a tangle:
+
+- An import under `if TYPE_CHECKING:` counts as `type`, as `import type` does in TypeScript.
+- An import inside a function body counts as `deferred`. It runs when the function is called, so it cannot fail while the module loads. A tangle that a deferred import closes says so in its heading: `nothing at load time`.
+
+When a run holds both languages, a Python module id carries a `python:` prefix. File granularity needs none, because the path names the language. A `src/` directory with both `.ts` and `.py` files is then two modules.
 
 `--filter` narrows that selection, the way turbo and pnpm do. Match a package by name or by `./path`. `*` is a wildcard and a leading `!` removes matches. Filters are repeatable, and they apply in order:
 
@@ -544,7 +561,10 @@ That one conclusion cut embeddings from v1, removed every native dependency, and
 - **The simplification checks are not in v1.** Those are parameters that take the same constant at every call site, conditions that are always true, and exports nobody imports. The type checker knows all three, and nothing reads that yet. A v1 report has no `THK-INV-…` findings.
 - **The ranker cannot tell a data table from a code block.** An object literal repeated 15 times and a function body repeated 15 times look the same to it: same node count, same copy count, same score. thicket down-weights repetition inside one file and caps the copies counted per file, which keeps a config literal off the top of the report. A few data tables still reach the lower half. Do not treat those as refactoring candidates. thicket cannot yet make that call for you.
 - **Duplication is reported at every size that matches.** A cluster and a smaller cluster with the *same* number of copies collapse into the larger one. An L0 pair nested inside an L1 triple stays as two findings, as in the example report above. They are genuinely different facts, and they still cost two report slots.
-- **You still need a real tsconfig. thicket just finds it for you.** Import resolution runs through the type checker, so it cannot analyze a directory with no tsconfig anywhere in it. Pointing at a directory finds the configs; it does not do without them. Declaration files (`.d.ts`) and `node_modules` are never analyzed.
+- **Python findings do not propose moves or dissolves.** The move search reads the symbols each file declares and imports. thicket does not collect those for Python yet, so a Python tangle gets an edge cut and no move. A Python edge never counts as forwarded through a re-export.
+- **A Python layout declared only in `setup.py` is missed.** `setup.py` is code, and thicket does not run it. Declare the package directory in `pyproject.toml` or `setup.cfg`, or point thicket at that directory.
+- **Python stubs (`.pyi`) are not analyzed,** for the same reason `.d.ts` files are not. A stub declares, and holds nothing to refactor.
+- **You still need a real tsconfig for TypeScript. thicket just finds it for you.** Import resolution runs through the type checker, so it cannot analyze a directory with no tsconfig anywhere in it. Pointing at a directory finds the configs; it does not do without them. Declaration files (`.d.ts`) and `node_modules` are never analyzed.
 
 ## Design notes
 

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { combineProjects } from "../src/extract/composite.js";
@@ -6,7 +9,8 @@ import { openProject } from "../src/extract/ts-adapter.js";
 import { buildModuleGraph } from "../src/graph/build.js";
 import { chooseLanguages, runReport } from "../src/run.js";
 import { main } from "../src/cli.js";
-import { fixtureRoot } from "./helpers.js";
+import type { Project } from "../src/extract/ts-adapter.js";
+import { COMPILER_OPTIONS, fixtureRoot, ORDERING_PROBE } from "./helpers.js";
 
 // Lets one test move the grammar's version without touching the wasm files.
 const grammar = vi.hoisted(() => ({ version: undefined as string | undefined }));
@@ -140,6 +144,66 @@ describe("a run over two languages", () => {
   it("analyzes one language when asked", async () => {
     const { json } = await runReport({ ...OPTIONS, dir: polyglot, languages: ["typescript"] });
     expect(json.fileCount).toBe(2);
+  });
+});
+
+describe("combineProjects", () => {
+  // A stand-in that owns files and nothing else.
+  const fake = (paths: readonly string[]): Project =>
+    ({
+      root: "/r",
+      excluded: { directory: 1, name: 0, banner: 2, pattern: 0 },
+      files: () => paths.map((path) => ({ path, absPath: `/r/${path}`, contentHash: "", sourceFile: {} })),
+    }) as unknown as Project;
+
+  it("merges the file lists in code-unit order", () => {
+    // ORDERING_PROBE split across two projects, so neither concatenation
+    // order gives the sorted list by luck.
+    const merged = combineProjects([
+      fake(["a.min.ts", "a_c.ts", "alpha.ts"]),
+      fake(["Util.ts", "a-b.ts", "a/c.ts", "ab.ts"]),
+    ]);
+    expect(merged.files().map((f) => f.path)).toEqual(ORDERING_PROBE);
+    expect(merged.excluded).toEqual({ directory: 2, name: 0, banner: 4, pattern: 0 });
+  });
+
+  it("refuses two projects that claim one file", () => {
+    expect(() => combineProjects([fake(["a.py"]), fake(["a.py"])])).toThrow(/two projects claim a\.py/);
+  });
+});
+
+describe("opposing edges in two languages", () => {
+  const temps: string[] = [];
+  afterEach(() => {
+    while (temps.length > 0) rmSync(temps.pop()!, { recursive: true, force: true });
+  });
+
+  it("form no cycle, because a module never mixes languages", async () => {
+    // TypeScript runs a -> b and Python runs b -> a. Grouped together by
+    // directory, that would read as a two-module tangle.
+    const root = mkdtempSync(join(tmpdir(), "thicket-opposing-"));
+    temps.push(root);
+    const files: Record<string, string> = {
+      "tsconfig.json": JSON.stringify({ compilerOptions: COMPILER_OPTIONS, include: ["**/*.ts"] }),
+      "pyproject.toml": "",
+      "a/x.ts": 'import { y } from "../b/y.js";\nexport const x = y;\n',
+      "b/y.ts": "export const y = 1;\n",
+      "a/__init__.py": "",
+      "a/p.py": "P = 1\n",
+      "b/__init__.py": "",
+      "b/q.py": "from a.p import P\n\nQ = P\n",
+    };
+    for (const [rel, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, rel)), { recursive: true });
+      writeFileSync(join(root, rel), text);
+    }
+    const { json } = await runReport({ ...OPTIONS, dir: root, granularity: "dir" });
+    expect(json.fileCount).toBe(6);
+    expect(json.moduleCount).toBe(4);
+    expect(json.cycles).toEqual([]);
+    // Both edges exist, in two graphs: two reachable pairs among 4 x 4.
+    // Without either edge the test would pass for the wrong reason.
+    expect(json.metrics.propagationCost).toBe(2 / 16);
   });
 });
 
