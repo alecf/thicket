@@ -16,6 +16,12 @@ import type { Node } from "../extract/types.js";
  */
 export interface LanguageProfile {
   /**
+   * The language's name in the report: `typescript` or `python`. It labels a
+   * finding's language in the JSON, and it prefixes a module id when two
+   * languages share a run (multi-language plan, D3).
+   */
+  name: string;
+  /**
    * The name a node is written as in the token stream.
    *
    * Takes the node, not just its kind, because some rules need context the
@@ -35,6 +41,15 @@ export interface LanguageProfile {
   isLiteral(kind: number): boolean;
   /** True for a kind that never becomes a fragment. */
   isIgnored(kind: number): boolean;
+  /**
+   * True for a token the stream keeps but the node count skips.
+   *
+   * Python's tree holds operators and keywords as unnamed nodes. They must
+   * reach the stream, or `a + 1` matches `a - 1`. They must not count as
+   * nodes, because `minNodes` was calibrated on TypeScript trees, which hold
+   * no keyword nodes. TypeScript has no such kind.
+   */
+  isToken(kind: number): boolean;
 
   /** Display name for a kind as the token stream spells it. */
   canonicalKind(name: string): string;
@@ -58,6 +73,12 @@ export interface LanguageProfile {
   isTestPath(path: string): boolean;
   /** Code fence language tag for an excerpt from `path`, or "" if none. */
   fenceLanguage(path: string): string;
+  /**
+   * Whether the move search may put moved code in this file. False for a
+   * Python `__init__.py`. It runs whenever any module of its package is
+   * imported, so code moved there loads with every sibling.
+   */
+  canHoldMovedCode(path: string): boolean;
 }
 
 /**

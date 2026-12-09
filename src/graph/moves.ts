@@ -1,3 +1,4 @@
+import { profileFor } from "../lang/registry.js";
 import type { FileSymbols, ImportBinding } from "../extract/types.js";
 import { compareStrings } from "../order.js";
 import { stronglyConnected } from "./metrics.js";
@@ -384,7 +385,10 @@ export function homeFor(
   );
   // A file that only forwards is a barrel, not a home. Judges rejected both
   // barrels the ranking picked in round 6.
-  const homes = candidates.filter((c) => input.reexportsOf(c.file).length === 0).slice(0, MAX_MOVE_HOMES);
+  // A language can rule a file out as well. See `canHoldMovedCode`.
+  const homes = candidates
+    .filter((c) => input.reexportsOf(c.file).length === 0 && profileFor(c.file).canHoldMovedCode(c.file))
+    .slice(0, MAX_MOVE_HOMES);
   const fresh = newFile(owner, move.seeds[0]!, userList, ctx);
   if (!ctx.files.has(fresh)) homes.push({ file: fresh, kind: "new" });
 
@@ -415,8 +419,9 @@ export function homeFor(
  * otherwise. Every user already imports the owner's package, so a file
  * there is always reachable.
  */
-function newFile(owner: string, name: string, users: readonly string[], ctx: HomeContext): string {
-  const ext = /\.[cm]?tsx?$/.exec(owner)?.[0] ?? ".ts";
+export function newFile(owner: string, name: string, users: readonly string[], ctx: HomeContext): string {
+  // The owner's own extension, so a Python move names a `.py` file.
+  const ext = /\.[^./]+$/.exec(owner)?.[0] ?? ".ts";
   const dirOf = (p: string) => p.split("/").slice(0, -1);
   const packages = new Set(users.map((u) => ctx.packages.of(u)));
   let dir = dirOf(owner);

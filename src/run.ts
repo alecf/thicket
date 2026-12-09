@@ -3,7 +3,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { cachePathFor, openCache, type Cache } from "./cache/db.js";
 import { manifestProblems, readJson, workspaceGlobs } from "./extract/manifest.js";
 import { analysisScope, scanSourceFiles, type ScanOptions, type Scope } from "./extract/scope.js";
-import { openProject, type ExcludedCounts } from "./extract/ts-adapter.js";
+import { openProject, type ExcludedCounts, type Project } from "./extract/ts-adapter.js";
+import { combineProjects } from "./extract/composite.js";
+import { grammarVersion } from "./extract/python/grammar.js";
+import { openPythonProject, pythonFilesUnder } from "./extract/python/project.js";
 import {
   configsFor,
   discoverWorkspaces,
@@ -26,7 +29,7 @@ import { excerptOf } from "./report/excerpt.js";
 import { findingId } from "./report/findings.js";
 import { isBareCall } from "./report/callsite.js";
 import { extractFragments } from "./fingerprint/fragments.js";
-import { typescript } from "./lang/typescript/profile.js";
+import { profileFor, profileForKind } from "./lang/registry.js";
 import { census, type Census } from "./report/census.js";
 import { buildImportIndex, findingContext } from "./report/context.js";
 import { findCoLocated, findVariants } from "./report/variants.js";
@@ -163,11 +166,23 @@ export interface RunOptions {
   cache?: boolean;
   /** Append the field guide instead of linking it. See `ReportInput.embedGuide`. */
   embedGuide?: boolean;
+  /**
+   * The languages to analyze. Absent means every language found under `dir`:
+   * TypeScript when a tsconfig or a workspace manifest is there, Python when
+   * a `.py` file is. `config` names tsconfigs, so absent with a `config` it
+   * means TypeScript alone.
+   */
+  languages?: readonly Language[];
   /** Tell the reading agent not to file issues. See `ReportInput.private`. */
   private?: boolean;
   /** What the reading agent is asked to do. See `ReportInput.task`. */
   task?: Task;
 }
+
+/** A language thicket can analyze. See `RunOptions.languages`. */
+export type Language = "typescript" | "python";
+
+export const LANGUAGES: readonly Language[] = ["python", "typescript"];
 
 /** See `RunOptions.types`. */
 export type TypesMode = "include" | "exclude" | "only";
@@ -195,6 +210,8 @@ export interface ReportJson {
     tag: Ranked["tag"];
     level: string;
     kind: string;
+    /** The language of every copy: `typescript` or `python`. */
+    language: string;
     nodeCount: number;
     occurrences: { filePath: string; line: number; start: number; end: number }[];
     /** Near copies, when there are any. See `attachNear`. */
@@ -339,6 +356,8 @@ const MAX_RESIDUAL_SHARE = 2 / 3;
  * plain number rather than "N of N copies".
  */
 const MAX_COPIES_COMPARED = 20;
+
+const isTypeCluster = (kind: string) => profileForKind(kind).isTypeKind(kind);
 
 const toPosix = (p: string) => (sep === "\\" ? p.split(sep).join("/") : p);
 
@@ -563,6 +582,33 @@ function nearestProject(from: string): string | undefined {
 }
 
 /**
+ * Which languages a run analyzes. See `RunOptions.languages`.
+ *
+ * Detection looks for a tsconfig or workspace manifest at `root` only. A
+ * deeper tsconfig with no workspace manifest is not a project thicket would
+ * discover, so it is not one detection may promise either. When nothing is
+ * found, the answer is TypeScript, so that discovery throws the message it
+ * always has, naming the nearest project above.
+ */
+export function chooseLanguages(opts: Pick<RunOptions, "languages" | "config">, root: string): Language[] {
+  if (opts.languages !== undefined && opts.languages.length > 0) {
+    const chosen = [...new Set(opts.languages)].sort(compareStrings);
+    // A named tsconfig is a TypeScript request in its own right.
+    if (opts.config !== undefined && !chosen.includes("typescript")) {
+      throw new Error("--config names a tsconfig, so it needs --language typescript");
+    }
+    return chosen;
+  }
+  if (opts.config !== undefined) return ["typescript"];
+  const found: Language[] = [];
+  if (pythonFilesUnder(root).length > 0) found.push("python");
+  if (existsSync(join(root, "tsconfig.json")) || workspaceGlobs(root) !== undefined || found.length === 0) {
+    found.push("typescript");
+  }
+  return found;
+}
+
+/**
  * Orchestration only. Every algorithm lives in its own module; this wires
  * extract -> duplication -> rank -> graph -> render and computes the summary
  * numbers, which is the one place they can be assembled coherently.
@@ -585,6 +631,13 @@ export async function runReport(
   // Sorted so that two runs passing the same patterns in a different order
   // share a cache rather than silently invalidating each other (AGENTS.md §1).
   const exclude = [...(opts.exclude ?? [])].sort(compareStrings);
+  const scan = { includeGenerated, bannerScan, exclude };
+  // `dir` is resolved once: it is compared against `project.root`, which is
+  // absolute and POSIX, and a relative one would never match.
+  const dir = opts.dir === undefined ? undefined : toPosix(resolve(opts.dir));
+  const languages = chooseLanguages(opts, dir ?? toPosix(resolve(".")));
+  const wantPython = languages.includes("python");
+  const wantTypeScript = languages.includes("typescript");
   // Every knob that can change the finding set belongs in the hash: two
   // reports with the same configHash must have been produced the same way.
   const configHash = hash(
@@ -607,16 +660,23 @@ export async function runReport(
       placement,
       exclude,
       types,
+      // Only when Python is analyzed, so a TypeScript-only run keeps the hash
+      // it had before Python existed. The grammar is to Python what tsgo is to
+      // TypeScript: a new parser can change the finding set.
+      ...(wantPython ? { languages: [...languages].sort(compareStrings), grammar: grammarVersion() } : {}),
     }),
   ).slice(0, 8);
 
   const warn = opts.warn ?? (() => {});
-  const scan = { includeGenerated, bannerScan, exclude };
-  // `dir` is resolved once: it is compared against `project.root`, which is
-  // absolute and POSIX, and a relative one would never match.
-  const dir = opts.dir === undefined ? undefined : toPosix(resolve(opts.dir));
-  const discovery: Discovery =
-    opts.config === undefined
+  // Workspaces come from package manifests, so a filter only narrows
+  // TypeScript. A Python-only run that quietly ignored it would report more
+  // than was asked for.
+  if (!wantTypeScript && (opts.filter ?? []).length > 0) {
+    throw new Error("--filter selects TypeScript workspaces, and this run analyzes no TypeScript");
+  }
+  const discovery: Discovery = !wantTypeScript
+    ? { configs: [], rejected: [], unconfigured: [], workspaceDirs: [] }
+    : opts.config === undefined
       ? await discoverConfigs(dir ?? toPosix(resolve(".")), {
           filter: opts.filter ?? [],
           workspaces: opts.workspaces !== false,
@@ -630,10 +690,26 @@ export async function runReport(
           workspaceDirs: [],
         };
 
-  const project = await openProject(discovery.configs, {
-    ...scan,
-    ...(dir === undefined ? {} : { root: dir }),
-  });
+  const opened: Project[] = [];
+  if (wantTypeScript) {
+    opened.push(
+      await openProject(discovery.configs, {
+        ...scan,
+        ...(dir === undefined ? {} : { root: dir }),
+      }),
+    );
+  }
+  if (wantPython) {
+    // Rooted where TypeScript rooted, so the two halves share one set of
+    // repo-relative paths and one cache.
+    try {
+      opened.push(await openPythonProject(opened[0]?.root ?? dir ?? toPosix(resolve(".")), scan));
+    } catch (err) {
+      await Promise.allSettled(opened.map((p) => p.close()));
+      throw err;
+    }
+  }
+  const project = combineProjects(opened);
   if (dir !== undefined && project.root !== dir) {
     // The pin was declined: a config reaches above the directory named, so
     // rooting there would put `../` on paths that cannot carry it. Say which
@@ -650,7 +726,10 @@ export async function runReport(
     opts.cache === false ? null : openCache(cachePathFor(project.root), configHash);
   try {
     const files = project.files();
-    if (files.length === 0) throw new EmptyProjectError(discovery.configs);
+    if (files.length === 0) {
+      if (!wantTypeScript) throw new Error(`no Python files to analyze under ${project.root}`);
+      throw new EmptyProjectError(discovery.configs);
+    }
     let lineCount = 0;
     let totalBytes = 0;
     for (const file of files) {
@@ -662,9 +741,15 @@ export async function runReport(
 
     // The same rules on both sides. A denominator that counts what analysis
     // deliberately skipped invents a gap no --config can close.
-    const scope = analysisScope(
+    // Coverage is a TypeScript question: which files the tsconfigs reached.
+    // Python reads every `.py` file the exclusion rules keep, so its share is
+    // complete by construction and joins both sides of the figure.
+    const pythonCount = files.filter((f) => profileFor(f.path).name === "python").length;
+    const tsScope: Scope = !wantTypeScript
+      ? { analyzed: 0, onDisk: 0, complete: true, gaps: [] }
+      : analysisScope(
       project.root,
-      files.map((f) => f.path),
+      files.filter((f) => profileFor(f.path).name !== "python").map((f) => f.path),
       {
         includeGenerated,
         bannerScan,
@@ -680,6 +765,10 @@ export async function runReport(
         ),
       },
     );
+    const scope: Scope =
+      pythonCount === 0
+        ? tsScope
+        : { ...tsScope, analyzed: tsScope.analyzed + pythonCount, onDisk: tsScope.onDisk + pythonCount };
     // Here rather than in discovery: "this workspace has no tsconfig" is only
     // worth saying once it is known that nothing else covered its files, and
     // that answer is the program.
@@ -711,7 +800,7 @@ export async function runReport(
               dirs: wsDirs,
               // The tree's size, not the run's: `--filter` changes which files
               // are analyzed and must not change how big a module should be.
-              repoFileCount: scope.onDisk,
+              repoFileCount: tsScope.onDisk,
             },
           }),
     };
@@ -848,6 +937,15 @@ export async function runReport(
           modules,
           inner.filter((e) => !e.typeOnly),
         ),
+        // Python only. Present only when a deferred import could change it.
+        ...(inner.some((e) => (e.deferred ?? 0) > 0)
+          ? {
+              loadTimeModules: largestScc(
+                modules,
+                inner.filter((e) => !e.typeOnly && e.weight - e.erased - (e.deferred ?? 0) > 0),
+              ),
+            }
+          : {}),
         edges: inner,
         dissolves,
         cuts,
@@ -895,9 +993,9 @@ export async function runReport(
     const testDuplication = ranked.filter((r) => isTestMajority(r.cluster));
     const rest = ranked.filter((r) => !isTestMajority(r.cluster));
     const typeDuplication =
-      types === "exclude" ? [] : rest.filter((r) => typescript.isTypeKind(r.cluster.kind));
+      types === "exclude" ? [] : rest.filter((r) => isTypeCluster(r.cluster.kind));
     const production =
-      types === "only" ? [] : rest.filter((r) => !typescript.isTypeKind(r.cluster.kind));
+      types === "only" ? [] : rest.filter((r) => !isTypeCluster(r.cluster.kind));
 
     // Excerpts and surroundings are resolved only for what the report will
     // print: both need whole-project lookups, and a cluster can span a hundred
@@ -1067,7 +1165,8 @@ export async function runReport(
       score: r.score,
       tag: r.tag,
       level: r.cluster.level,
-      kind: typescript.canonicalKind(r.cluster.kind),
+      kind: profileForKind(r.cluster.kind).canonicalKind(r.cluster.kind),
+      language: profileForKind(r.cluster.kind).name,
       nodeCount: r.cluster.nodeCount,
       occurrences: r.cluster.occurrences.map((o) => ({
         filePath: o.filePath,

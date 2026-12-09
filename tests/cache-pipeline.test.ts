@@ -221,3 +221,38 @@ describe("runReport with the cache", () => {
     expect(uncached.some((c) => (c.near ?? []).some((o) => o.filePath === "src/west.ts"))).toBe(true);
   });
 });
+
+describe("cached Python analysis", () => {
+  it("produces clusters identical to the uncached analysis", async () => {
+    const { openPythonProject } = await import("../src/extract/python/project.js");
+    const shop = fileURLToPath(new URL("./fixtures/python-shop", import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), "thicket-pycache-"));
+    temps.push(dir);
+    const cachePath = join(dir, "cache.db");
+    const run = async (path: string | undefined) => {
+      const project = await openPythonProject(shop);
+      const cache = path === undefined ? null : openCache(path, "cfg-py");
+      try {
+        return await findDuplication(project, { minNodes: 5, cache });
+      } finally {
+        cache?.close();
+        await project.close();
+      }
+    };
+
+    const uncached = await run(undefined);
+    const cold = await run(cachePath);
+    const warm = await run(cachePath);
+    expect(cold).toEqual(uncached);
+    expect(warm).toEqual(uncached);
+    expect(uncached.some((c) => c.kind === "py.function_definition")).toBe(true);
+
+    // The warm run must have read every file back, or it proves nothing.
+    const project = await openPythonProject(shop);
+    const cache = openCache(cachePath, "cfg-py")!;
+    const hits = project.files().filter((f) => cache.isUnchanged(f.path, f.contentHash));
+    expect(hits.length).toBe(6);
+    cache.close();
+    await project.close();
+  });
+});

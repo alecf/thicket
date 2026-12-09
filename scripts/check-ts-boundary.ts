@@ -80,3 +80,23 @@ if (hits.length > 0) {
   process.exit(1);
 }
 console.log(`ok: ${importers.size} files import typescript, all inside ${ALLOWED.join(" and ")}`);
+
+// The same seal for the Python frontend. Only `src/extract/python/` talks to
+// tree-sitter, so a grammar or runtime change touches one directory.
+const TREE_SITTER_ALLOWED = "src/extract/python/";
+const treeSitterHits: string[] = [];
+{
+  const transpiler = new Bun.Transpiler({ loader: "ts" });
+  for (const file of sourceFiles("src")) {
+    const text = readFileSync(join(repoRoot, file), "utf8").replace(/^#!.*/, "");
+    const imports = transpiler.scanImports(text);
+    const touches = imports.some((i) => i.path === "web-tree-sitter" || i.path.startsWith("tree-sitter-"));
+    if (touches && !file.startsWith(TREE_SITTER_ALLOWED)) treeSitterHits.push(file);
+  }
+}
+if (treeSitterHits.length > 0) {
+  for (const f of treeSitterHits.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) console.log(f);
+  console.log(`::error::tree-sitter imported outside ${TREE_SITTER_ALLOWED}`);
+  process.exit(1);
+}
+console.log(`ok: tree-sitter imported only inside ${TREE_SITTER_ALLOWED}`);

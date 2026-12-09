@@ -1,4 +1,5 @@
-import { typescript } from "../lang/typescript/profile.js";
+import { profileForKind } from "../lang/registry.js";
+import type { CallSiteVocabulary } from "../lang/profile.js";
 
 /**
  * Whether a fragment is nothing but a call to code that already exists.
@@ -25,21 +26,14 @@ import { typescript } from "../lang/typescript/profile.js";
  * The kinds this rule reasons about. Each set's justification sits beside it
  * in the profile.
  */
-const {
-  calls: CALLS,
-  wrappers: WRAPPERS,
-  bindingLists: BINDING_LISTS,
-  bodies: BODIES,
-  keywordValues: KEYWORD_VALUES,
-  dataPositions: DATA_POSITIONS,
-  opaqueTextPrefixes: OPAQUE_TEXT,
-} = typescript.callSites;
+// Looked up per fragment, from the kind that opens its stream. A kind names
+// its own language (see `profileForKind`), so no path is needed.
 
 /**
  * True for a token that carries a literal's VALUE rather than a node's kind.
  *
  * Tested by the colon rather than against a list of literal kinds, for the
- * same reason `WRAPPERS` lists two spellings: reverse-mapped aliases mean
+ * same reason the `wrappers` set lists two spellings: reverse-mapped aliases mean
  * `NumericLiteral` arrives as `FirstLiteralToken:401`, so a list of names
  * misses cases. A kind name never contains a colon, so every token holding
  * one is either an identifier or a literal value. Namespacing kinds with a
@@ -56,8 +50,8 @@ function isLiteralValue(token: string): boolean {
  * cannot see them. The "every copy is the same text" argument below is false
  * for any fragment holding one.
  */
-function isOpaqueText(token: string): boolean {
-  return OPAQUE_TEXT.some((prefix) => token.startsWith(prefix));
+function isOpaqueText(token: string, v: CallSiteVocabulary): boolean {
+  return v.opaqueTextPrefixes.some((prefix) => token.startsWith(prefix));
 }
 
 interface Node {
@@ -108,12 +102,13 @@ function parse(tokens: readonly string[], at: number): [Node, number] {
  */
 export function isBareCall(tokens: readonly string[]): boolean {
   if (tokens.length === 0) return false;
+  const v = profileForKind(tokens[0]!).callSites;
 
   let calls = 0;
   for (const token of tokens) {
-    if (CALLS.has(token)) calls += 1;
-    else if (BODIES.has(token)) return false;
-    else if (isOpaqueText(token)) return false;
+    if (v.calls.has(token)) calls += 1;
+    else if (v.bodies.has(token)) return false;
+    else if (isOpaqueText(token, v)) return false;
     if (isLiteralValue(token)) return false;
   }
   // More than one call means the arguments do work of their own, which is work
@@ -137,28 +132,28 @@ export function isBareCall(tokens: readonly string[]): boolean {
   // `true`, `false` and `null` carry no text, so the colon test above cannot
   // see them. Where one sits in a data position it is configuration, and a
   // shared constant absorbs a repeated flag block.
-  if (hasKeywordConfig(root)) return false;
+  if (hasKeywordConfig(root, v)) return false;
 
   let node = root;
-  while (WRAPPERS.has(node.kind)) {
+  while (v.wrappers.has(node.kind)) {
     // A binding list's extra children are independent work rather than parts
     // of one binding. The descent below would walk straight past them.
-    if (BINDING_LISTS.has(node.kind) && node.children.length !== 1) return false;
-    const inner = node.children.filter(holdsCall);
+    if (v.bindingLists.has(node.kind) && node.children.length !== 1) return false;
+    const inner = node.children.filter((c) => holdsCall(c, v));
     if (inner.length !== 1) return false;
     node = inner[0]!;
   }
-  return CALLS.has(node.kind);
+  return v.calls.has(node.kind);
 }
 
-function holdsCall(node: Node): boolean {
-  return CALLS.has(node.kind) || node.children.some(holdsCall);
+function holdsCall(node: Node, v: CallSiteVocabulary): boolean {
+  return v.calls.has(node.kind) || node.children.some((c) => holdsCall(c, v));
 }
 
 /** True when a `true`, `false` or `null` sits where data sits. */
-function hasKeywordConfig(node: Node): boolean {
-  const here = DATA_POSITIONS.has(node.kind);
+function hasKeywordConfig(node: Node, v: CallSiteVocabulary): boolean {
+  const here = v.dataPositions.has(node.kind);
   return node.children.some(
-    (child) => (here && KEYWORD_VALUES.has(child.kind)) || hasKeywordConfig(child),
+    (child) => (here && v.keywordValues.has(child.kind)) || hasKeywordConfig(child, v),
   );
 }

@@ -215,15 +215,18 @@ const FENCE_LANGUAGE: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const typescript: LanguageProfile = {
+  name: "typescript",
   kindName: (node) => SyntaxKind[node.kind] ?? `Unknown${node.kind}`,
   isIdentifier: (kind) => kind === SyntaxKind.Identifier,
   isLiteral: (kind) => LITERAL_KINDS.has(kind),
   isIgnored: (kind) => IGNORED_KINDS.has(kind),
+  isToken: () => false,
   canonicalKind,
   isTypeKind,
   nameHolders: NAME_HOLDERS,
   nearExcluded: NEAR_EXCLUDED,
   callSites: CALL_SITES,
   isTestPath: (path) => TEST_PATTERN.test(path),
+  canHoldMovedCode: () => true,
   fenceLanguage: (path) => FENCE_LANGUAGE.get(path.split(".").pop() ?? "") ?? "",
 };

@@ -2,6 +2,28 @@ import { describe, expect, it } from "vitest";
 import { excerptOf } from "../src/report/excerpt.js";
 
 describe("excerptOf", () => {
+  it("keeps a Python body indented under its def", () => {
+    // A Python block has no closing line at the opening depth. Measuring the
+    // indent from continuation lines alone dedents the body flush with `def`.
+    const text = "class A:\n    def f(self):\n        x = 1\n        return x\n";
+    const start = text.indexOf("def");
+    expect(excerptOf(text, start, text.length - 1, { maxLines: 5, maxColumns: 80 })).toEqual([
+      "def f(self):",
+      "    x = 1",
+      "    return x",
+    ]);
+  });
+
+  it("still dedents by the continuation lines when the fragment starts mid-line", () => {
+    const text = "x = call(\n    a,\n    b)\n";
+    const start = text.indexOf("call");
+    expect(excerptOf(text, start, text.length - 1, { maxLines: 5, maxColumns: 80 })).toEqual([
+      "call(",
+      "a,",
+      "b)",
+    ]);
+  });
+
   const source = [
     "export function outer() {",
     "  if (ready) {",

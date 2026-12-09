@@ -26,10 +26,23 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const requireFromRepo = createRequire(join(repoRoot, "package.json"));
+
+/**
+ * The two `.wasm` files Python analysis loads, from `node_modules`. The file
+ * names must match `RUNTIME_WASM` and `PYTHON_WASM` in `grammar.ts`.
+ */
+function grammarWasmFiles(): string[] {
+  return [
+    requireFromRepo.resolve("web-tree-sitter/web-tree-sitter.wasm"),
+    requireFromRepo.resolve("tree-sitter-python/tree-sitter-python.wasm"),
+  ];
+}
 const outRoot = join(repoRoot, "dist-bin");
 
 interface Target {
@@ -143,6 +156,13 @@ async function buildTarget(target: Target): Promise<{ tarball: string; sha256: s
   // Read at runtime by `tsgoVersion()` so the compiler's identity can join the
   // config hash without spawning `tsc --version`.
   cpSync(join(dirname(tsgoLib), "package.json"), join(tsgoOut, "package.json"));
+
+  // The tree-sitter runtime and the Python grammar. Both are WebAssembly, so
+  // one copy serves every platform. `src/extract/python/grammar.ts` looks for
+  // them in `<dirname(execPath)>/tree-sitter/`.
+  const grammarOut = join(stage, "tree-sitter");
+  mkdirSync(grammarOut, { recursive: true });
+  for (const file of grammarWasmFiles()) cpSync(file, join(grammarOut, basename(file)));
 
   for (const doc of ["LICENSE", "README.md"]) {
     if (existsSync(join(repoRoot, doc))) cpSync(join(repoRoot, doc), join(stage, doc));

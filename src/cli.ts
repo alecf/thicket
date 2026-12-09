@@ -8,7 +8,7 @@ import { clearCache } from "./cache/db.js";
 import { commonRootDir } from "./extract/ts-adapter.js";
 import { diffReports, formatDiff, parseReport } from "./report/diff.js";
 import { BudgetError, TASKS, type Task } from "./report/markdown.js";
-import { runReport } from "./run.js";
+import { LANGUAGES, runReport, type Language } from "./run.js";
 import { VERSION } from "./version.js";
 
 /**
@@ -40,6 +40,8 @@ Usage: thicket [dir] [options]
                          repeatable, applied in order, "!" negates
   --no-workspaces        ignore workspace manifests; analyze <dir>/tsconfig.json
   --config <path>        tsconfig to analyze; repeatable. Suppresses discovery
+  --language <lang>      typescript | python; repeatable (default: every
+                         language found in <dir>; --config means typescript)
   --depth <1..5>         preset: min fragment size and findings per section (default ${DEFAULT_DEPTH})
   --min-nodes <n>        override the depth preset's minimum fragment size, in AST nodes
   --min-lines <n>        override the depth preset's minimum fragment size, in lines
@@ -81,6 +83,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       args: [...argv],
       options: {
         config: { type: "string", multiple: true },
+        language: { type: "string", multiple: true },
         filter: { type: "string", multiple: true },
         workspaces: { type: "boolean", default: true },
         depth: { type: "string" },
@@ -220,6 +223,15 @@ export async function main(argv: readonly string[]): Promise<number> {
     );
   }
 
+  // Rejected rather than ignored, like `--types`: a typo that silently
+  // analyzed every language would read as a request that was honoured.
+  const languages = values.language ?? [];
+  for (const lang of languages) {
+    if (!(LANGUAGES as readonly string[]).includes(lang)) {
+      return fail(`--language must be ${LANGUAGES.join(" or ")}; got ${lang}`);
+    }
+  }
+
   const minNodes = minNodesOverride ?? preset.minNodes;
   const minLines = minLinesOverride ?? preset.minLines;
 
@@ -230,6 +242,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       ...(configs === undefined ? {} : { config: configs }),
       ...(analyzedDir === undefined ? {} : { dir: analyzedDir }),
       filter,
+      ...(languages.length === 0 ? {} : { languages: languages as Language[] }),
       workspaces: values.workspaces ?? true,
       warn: note,
       minNodes,

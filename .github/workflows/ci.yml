@@ -107,10 +107,13 @@ jobs:
         # caller of `sourceFileNames`. A binary that bundles one correctly and
         # the other not produces a byte-identical `--config` report and fails
         # every directory run, which is what a single reference cannot see.
+        # The Python run is the only one that loads the tree-sitter grammar,
+        # which ships beside the binary as tsgo does.
         run: |
           set -euo pipefail
           bun run thicket --config tests/fixtures/sample/tsconfig.json --no-cache > from-source.md
           bun run thicket tests/fixtures/workspaces --no-cache > from-source-ws.md
+          bun run thicket tests/fixtures/python-shop --no-cache > from-source-py.md
 
       - name: Build every target
         # Not just the host: the formula names all four tarballs and their
@@ -141,15 +144,20 @@ jobs:
           "$RUNNER_TEMP/prefix/bin/thicket" \
             "$GITHUB_WORKSPACE/tests/fixtures/workspaces" \
             --no-cache > "$GITHUB_WORKSPACE/from-binary-ws.md"
+          "$RUNNER_TEMP/prefix/bin/thicket" \
+            "$GITHUB_WORKSPACE/tests/fixtures/python-shop" \
+            --no-cache > "$GITHUB_WORKSPACE/from-binary-py.md"
 
       - name: The packaged binary must produce the same bytes as the source
         run: |
           set -euo pipefail
-          for report in from-binary from-binary-ws; do test -s "$report.md"; done
+          for report in from-binary from-binary-ws from-binary-py; do test -s "$report.md"; done
           diff -u from-source.md from-binary.md \
             || { echo "::error::The packaged binary disagrees with the source run"; exit 1; }
           diff -u from-source-ws.md from-binary-ws.md \
             || { echo "::error::The packaged binary disagrees with the source run over a directory"; exit 1; }
+          diff -u from-source-py.md from-binary-py.md \
+            || { echo "::error::The packaged binary disagrees with the source run over Python"; exit 1; }
           echo "Packaged binary and source run are byte-identical."
 
       - name: The Homebrew formula must be generatable and valid Ruby
@@ -220,10 +228,15 @@ jobs:
           ./node_modules/.bin/thicket \
             --config "$GITHUB_WORKSPACE/tests/fixtures/sample/tsconfig.json" \
             --no-cache > "$GITHUB_WORKSPACE/from-npm.md"
+          ./node_modules/.bin/thicket "$GITHUB_WORKSPACE/tests/fixtures/python-shop" \
+            --no-cache > "$GITHUB_WORKSPACE/from-npm-py.md"
           cd "$GITHUB_WORKSPACE"
           test -s from-npm.md
+          test -s from-npm-py.md
           diff -u from-source.md from-npm.md \
             || { echo "::error::The npm platform binary disagrees with the source run"; exit 1; }
+          diff -u from-source-py.md from-npm-py.md \
+            || { echo "::error::The npm platform binary disagrees with the source run over Python"; exit 1; }
 
       - name: With no platform binary, the JS fallback must still work
         run: |
@@ -237,10 +250,17 @@ jobs:
           ./node_modules/.bin/thicket \
             --config "$GITHUB_WORKSPACE/tests/fixtures/sample/tsconfig.json" \
             --no-cache > "$GITHUB_WORKSPACE/from-fallback.md"
+          # The fallback bundles web-tree-sitter, so only the launcher's
+          # THICKET_TREE_SITTER points it at the grammar the package ships.
+          ./node_modules/.bin/thicket "$GITHUB_WORKSPACE/tests/fixtures/python-shop" \
+            --no-cache > "$GITHUB_WORKSPACE/from-fallback-py.md"
           cd "$GITHUB_WORKSPACE"
           test -s from-fallback.md
+          test -s from-fallback-py.md
           diff -u from-source.md from-fallback.md \
             || { echo "::error::The npm JS fallback disagrees with the source run"; exit 1; }
+          diff -u from-source-py.md from-fallback-py.md \
+            || { echo "::error::The npm JS fallback disagrees with the source run over Python"; exit 1; }
 
       - name: With neither, it must explain itself rather than exit 0
         run: |

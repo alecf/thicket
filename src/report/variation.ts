@@ -1,4 +1,4 @@
-import { typescript } from "../lang/typescript/profile.js";
+import { profileForKind } from "../lang/registry.js";
 
 /**
  * What differs between the copies of one finding.
@@ -113,11 +113,6 @@ function labelFor(tokens: readonly string[], at: number, varies: ReadonlySet<num
   return UNNAMED;
 }
 
-/**
- * Kinds whose first identifier child names a field. The profile says which,
- * and why each is there.
- */
-const NAME_HOLDERS = typescript.nameHolders;
 
 /** Tokens scanned after a name holder before giving up on finding its name. */
 const NAME_LOOKAHEAD = 6;
@@ -156,7 +151,7 @@ export function fieldNameDrift(
 
   let varying = 0;
   let total = 0;
-  for (const at of fieldNamePositions(first)) {
+  for (const at of fieldNamePositions(first, profileForKind(first[0] ?? "").nameHolders)) {
     total += 1;
     if (copies.some((c) => c[at] !== first[at])) varying += 1;
   }
@@ -164,16 +159,20 @@ export function fieldNameDrift(
 }
 
 /** Positions of the leaf identifiers that name a field. */
-function fieldNamePositions(tokens: readonly string[]): number[] {
+/**
+ * `holders` are the kinds whose first identifier child names a field. The
+ * profile says which, and why each is there.
+ */
+function fieldNamePositions(tokens: readonly string[], holders: ReadonlySet<string>): number[] {
   const out: number[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    if (!NAME_HOLDERS.has(tokens[i]!)) continue;
+    if (!holders.has(tokens[i]!)) continue;
     const limit = Math.min(tokens.length, i + NAME_LOOKAHEAD);
     for (let j = i + 1; j < limit; j++) {
       const token = tokens[j]!;
       // The name is the first identifier inside this node. Stop at a nested
       // name holder, whose identifier belongs to it and not to this one.
-      if (NAME_HOLDERS.has(token)) break;
+      if (holders.has(token)) break;
       if (isIdentifier(token)) {
         out.push(j);
         break;

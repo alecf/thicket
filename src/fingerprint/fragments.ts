@@ -1,6 +1,6 @@
 import type { FileHandle, Node } from "../extract/types.js";
 import { forEachChildSafe, safeText } from "../extract/traverse.js";
-import { typescript } from "../lang/typescript/profile.js";
+import { profileFor } from "../lang/registry.js";
 
 export interface Fragment {
   filePath: string;
@@ -68,6 +68,7 @@ export interface ExtractOptions {
 
 export function extractFragments(file: FileHandle, opts: ExtractOptions): Fragment[] {
   const out: Fragment[] = [];
+  const profile = profileFor(file.path);
 
   interface Result {
     nodeCount: number;
@@ -83,10 +84,12 @@ export function extractFragments(file: FileHandle, opts: ExtractOptions): Fragme
 
   const visit = (node: Node, parentId: number): Result => {
     const id = counter++;
-    const kind = typescript.kindName(node);
+    const kind = profile.kindName(node);
     const l0: string[] = [kind];
     const l1: string[] = [kind];
-    let nodeCount = 1;
+    // A token reaches the stream but adds nothing to the size. See `isToken`.
+    const token = profile.isToken(node.kind);
+    let nodeCount = token ? 0 : 1;
     let childCount = 0;
     let identifiers = 0;
     let literals = 0;
@@ -102,19 +105,19 @@ export function extractFragments(file: FileHandle, opts: ExtractOptions): Fragme
     });
 
     if (childCount === 0) {
-      if (typescript.isIdentifier(node.kind)) {
+      if (profile.isIdentifier(node.kind)) {
         const text = safeText(node);
         l0[0] = `Id:${text}`;
         l1[0] = `Id:${text}`; // renumbered fragment-locally in normalize()
         identifiers = 1;
-      } else if (typescript.isLiteral(node.kind)) {
+      } else if (profile.isLiteral(node.kind)) {
         l0[0] = `${kind}:${safeText(node)}`;
         l1[0] = kind; // L1 keeps literal KIND, drops the value
         literals = 1;
       }
     }
 
-    if (nodeCount >= opts.minNodes && !typescript.isIgnored(node.kind)) {
+    if (!token && nodeCount >= opts.minNodes && !profile.isIgnored(node.kind)) {
       const start = node.getStart();
       const end = node.getEnd();
       const named = identifiers + literals;

@@ -8,7 +8,7 @@ import { FEEDBACK_HEADING, guideText } from "./guide.js";
 import type { ModuleEdge } from "../graph/build.js";
 import type { FileCycles } from "../graph/file-cycles.js";
 import type { Move, MoveHome } from "../graph/moves.js";
-import { typescript } from "../lang/typescript/profile.js";
+import { profileFor, profileForKind } from "../lang/registry.js";
 import { isTestMajority, type Ranked } from "./rank.js";
 
 /**
@@ -56,6 +56,13 @@ export interface CycleFinding {
    * application the same component was 9 modules with all edges and 7 without.
    */
   runtimeModules?: number;
+  /**
+   * Modules still mutually dependent once deferred imports are dropped too.
+   * Python only: an import inside a function body runs when the function is
+   * called, so it cannot fail while the module loads. Present only when some
+   * edge in the tangle carries a deferred import.
+   */
+  loadTimeModules?: number;
   /**
    * Modules still mutually dependent after the suggested cuts, i.e. the
    * largest SCC that survives. Equal to `modules.length` when nothing was
@@ -331,6 +338,17 @@ const SECTION_PREAMBLE: Record<string, string> = {
  */
 const CUT_LEGEND = " A dotted arrow is an edge the suggested cut or move removes.";
 
+/**
+ * Printed only when some tangle edge carries a deferred import. Only Python
+ * has them, so a TypeScript report never carries the sentence.
+ */
+const DEFERRED_LEGEND =
+  " `deferred` counts Python imports inside a function body. They run when" +
+  " the function is called, so they cannot fail while the module loads.";
+
+const anyDeferred = (input: ReportInput): boolean =>
+  input.cycles.some((c) => c.edges.some((e) => (e.deferred ?? 0) > 0));
+
 function sectionHeader(section: string, extra = ""): string[] {
   const preamble = SECTION_PREAMBLE[section];
   // Blank line after the heading: without it the first body line becomes a
@@ -380,7 +398,12 @@ export function renderReport(input: ReportInput): { markdown: string; shown: num
     if (block.section !== section) {
       section = block.section;
       lines.push(
-        ...sectionHeader(section, section === "## Module tangle" && anyCut ? CUT_LEGEND : ""),
+        ...sectionHeader(
+          section,
+          section === "## Module tangle"
+            ? (anyCut ? CUT_LEGEND : "") + (anyDeferred(input) ? DEFERRED_LEGEND : "")
+            : "",
+        ),
       );
     }
     lines.push(...block.lines);
@@ -443,7 +466,10 @@ function selectWithinBudget(input: ReportInput, blocks: readonly Block[]): Block
     const text = (
       block.section === section
         ? block.lines
-        : [...sectionHeader(block.section, CUT_LEGEND), ...block.lines]
+        : [
+            ...sectionHeader(block.section, CUT_LEGEND + (anyDeferred(input) ? DEFERRED_LEGEND : "")),
+            ...block.lines,
+          ]
     ).join("\n");
     const cost = estimateTokens(text) + 1; // +1 for the joining newline
     if (used + cost > input.budgetTokens) break;
@@ -470,8 +496,16 @@ function selectWithinBudget(input: ReportInput, blocks: readonly Block[]): Block
 function summaryRuntimeLabel(input: ReportInput): string {
   const largest = input.cycles.find((c) => c.modules.length === input.metrics.largestScc);
   const runtime = largest?.runtimeModules;
-  if (runtime === undefined || runtime >= input.metrics.largestScc) return "";
-  return runtime <= 1 ? ", none at runtime" : `, ${runtime} at runtime`;
+  let label = "";
+  if (runtime !== undefined && runtime < input.metrics.largestScc) {
+    label = runtime <= 1 ? ", none at runtime" : `, ${runtime} at runtime`;
+  }
+  const loadTime = largest?.loadTimeModules;
+  const before = runtime ?? input.metrics.largestScc;
+  if (loadTime !== undefined && loadTime < before && before > 1) {
+    label += loadTime <= 1 ? ", none at load time" : `, ${loadTime} at load time`;
+  }
+  return label;
 }
 
 function headerLines(input: ReportInput, shown: number): string[] {
@@ -734,7 +768,7 @@ function duplicationBlock(r: Ranked, maxFiles?: number): string[] {
     `### ${c.id} · ${c.occurrences.length} copies${nearCount(r)} × ~${r.linesPerCopy} lines · ` +
       `~${r.recoverableLines} lines recoverable`,
     "",
-    `${c.level} · \`${typescript.canonicalKind(c.kind)}\`${tag}`,
+    `${c.level} · \`${profileForKind(c.kind).canonicalKind(c.kind)}\`${tag}`,
     "",
     ...contextLines(r),
     // An AST kind alone does not say whether a finding is worth acting on;
@@ -947,7 +981,8 @@ function dependentsLine(r: Ranked, d: Dependents): string | undefined {
 function excerptBlock(r: Ranked): string[] {
   const excerpt = r.excerpt ?? [];
   if (excerpt.length === 0) return [];
-  const language = typescript.fenceLanguage(r.cluster.occurrences[0]?.filePath ?? "");
+  const firstPath = r.cluster.occurrences[0]?.filePath ?? "";
+  const language = profileFor(firstPath).fenceLanguage(firstPath);
   const fence = fenceFor(excerpt);
   return [`${fence}${language}`, ...excerpt, fence, ""];
 }
@@ -1222,10 +1257,20 @@ function dissolveLines(cycle: CycleFinding): string[] {
  */
 function runtimeLabel(cycle: CycleFinding): string {
   const runtime = cycle.runtimeModules;
-  if (runtime === undefined || runtime >= cycle.modules.length) return "";
-  // A tangle with no runtime cycle at all is the case most worth naming: it is
-  // entirely conceptual, and nothing in it can fail at module-init time.
-  return runtime <= 1 ? " · nothing at runtime" : ` · ${runtime} at runtime`;
+  let label = "";
+  if (runtime !== undefined && runtime < cycle.modules.length) {
+    // A tangle with no runtime cycle at all is the case most worth naming: it
+    // is entirely conceptual, and nothing in it can fail at module-init time.
+    label = runtime <= 1 ? " · nothing at runtime" : ` · ${runtime} at runtime`;
+  }
+  // The same rule one step further: printed only when dropping deferred
+  // imports changes the answer the runtime count already gave.
+  const loadTime = cycle.loadTimeModules;
+  const before = runtime ?? cycle.modules.length;
+  if (loadTime !== undefined && loadTime < before && before > 1) {
+    label += loadTime <= 1 ? " · nothing at load time" : ` · ${loadTime} at load time`;
+  }
+  return label;
 }
 
 function cutLines(cycle: CycleFinding): string[] {
@@ -1430,7 +1475,13 @@ function mermaidCycle(cycle: CycleFinding): string[] | undefined {
  */
 function edgeLabel(e: TangleEdge): string {
   if (e.typeOnly) return `${e.weight} type`;
-  return e.erased > 0 ? `${e.weight} (${e.erased} type)` : `${e.weight}`;
+  // A deferred import is a Python import inside a function body. It is a
+  // real dependency, but it cannot fail while the module loads.
+  const notes = [
+    ...(e.erased > 0 ? [`${e.erased} type`] : []),
+    ...((e.deferred ?? 0) > 0 ? [`${e.deferred} deferred`] : []),
+  ];
+  return notes.length > 0 ? `${e.weight} (${notes.join(", ")})` : `${e.weight}`;
 }
 
 /**

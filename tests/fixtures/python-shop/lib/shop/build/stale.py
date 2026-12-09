@@ -1,0 +1,2 @@
+def stale():
+    return None

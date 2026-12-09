@@ -1,0 +1,8 @@
+[project]
+name = "shop"
+version = "0.1.0"
+
+# The package lives in lib/, and only this table says so. The resolver must
+# read it, or no import in the fixture resolves.
+[tool.setuptools.packages.find]
+where = ["lib"]
