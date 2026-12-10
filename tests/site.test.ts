@@ -181,7 +181,7 @@ describe("documented flags", () => {
   const landing = readFileSync(join(repo, "site/index.html.part"), "utf8");
 
   /** The `parseArgs` option table: the only thing that decides what is accepted. */
-  const options = /options: \{([\s\S]*?)\n {6}\},/.exec(cli)?.[1] ?? "";
+  const options = /options: \{([\s\S]*?)\n {4}\},/.exec(cli)?.[1] ?? "";
   const declared = [...options.matchAll(/^\s+"?([a-z][a-z-]*)"?:\s*\{\s*type:\s*"(\w+)"/gm)].map(
     (m) => ({ name: m[1] ?? "", boolean: m[2] === "boolean" }),
   );

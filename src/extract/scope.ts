@@ -1,4 +1,5 @@
 import { closeSync, openSync, readSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { join, sep } from "node:path";
 import { compareStrings } from "../order.js";
 import {
@@ -56,7 +57,7 @@ const HEAD_BYTES = 4096;
  * make the coverage figure cost as much as the analysis it describes.
  */
 function readHead(absPath: string): string {
-  let fd;
+  let fd: number | undefined;
   try {
     fd = openSync(absPath, "r");
     const buf = Buffer.alloc(HEAD_BYTES);
@@ -121,7 +122,7 @@ export function scanSourceFiles(root: string, opts: ScanOptions = {}): string[] 
   const exclude = opts.exclude ?? [];
 
   const walk = (dir: string, prefix: string): void => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {
@@ -262,7 +263,7 @@ function owningDir(
  * is not a project, and suggesting one is advice that cannot work.
  */
 export function configPathsIn(root: string, dir: string): string[] {
-  let entries;
+  let entries: Dirent[];
   try {
     entries = readdirSync(dir === "." ? root : join(root, dir), { withFileTypes: true });
   } catch {

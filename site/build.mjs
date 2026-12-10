@@ -54,6 +54,7 @@ function inline(text) {
   out = out.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>');
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL marks the stashed code spans
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => spans[Number(i)]);
 }
 

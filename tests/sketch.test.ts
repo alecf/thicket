@@ -16,7 +16,9 @@ function stream(n: number, seed: number, name = "x"): string[] {
 
 function sketchFrom(bins: number[]): Uint16Array {
   const out = new Uint16Array(SKETCH_BINS).fill(EMPTY_BIN);
-  bins.forEach((v, i) => (out[i] = v));
+  bins.forEach((v, i) => {
+    out[i] = v;
+  });
   return out;
 }
 

@@ -18,7 +18,8 @@
     "check:boundary": "bun scripts/check-ts-boundary.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "site:build": "bun site/build.mjs"
+    "site:build": "bun site/build.mjs",
+    "lint": "biome lint --diagnostic-level=error ."
   },
   "dependencies": {
     "smol-toml": "1.9.1",
@@ -28,6 +29,7 @@
     "xxhash-wasm": "^1.1.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^24.0.0",
     "husky": "^9.1.7",
     "tree-sitter-go": "0.25.0",

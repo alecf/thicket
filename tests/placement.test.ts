@@ -112,7 +112,9 @@ describe("placementOf", () => {
     // and each names it.
     const chain: Record<string, string[]> = {};
     const reversed = [...ORDERING_PROBE].reverse();
-    reversed.forEach((f, i) => (chain[f] = i + 1 < reversed.length ? [reversed[i + 1]!] : []));
+    reversed.forEach((f, i) => {
+      chain[f] = i + 1 < reversed.length ? [reversed[i + 1]!] : [];
+    });
     const p = placementOf([...reversed], graphOf({ imports: chain }));
     expect(p.avoid.map((a) => a.file)).toEqual(ORDERING_PROBE.slice(1));
     for (const a of p.avoid) expect(a.reason).toEqual({ kind: "cycle", with: ORDERING_PROBE[0] });

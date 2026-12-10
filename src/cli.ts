@@ -76,42 +76,46 @@ Commands:
                          and how the metrics moved
 `;
 
+function parseCli(argv: readonly string[]) {
+  return parseArgs({
+    args: [...argv],
+    options: {
+      config: { type: "string", multiple: true },
+      language: { type: "string", multiple: true },
+      filter: { type: "string", multiple: true },
+      workspaces: { type: "boolean", default: true },
+      depth: { type: "string" },
+      "min-nodes": { type: "string" },
+      "min-lines": { type: "string" },
+      "budget-tokens": { type: "string" },
+      "max-locations": { type: "string" },
+      granularity: { type: "string" },
+      "include-generated": { type: "boolean" },
+      exclude: { type: "string", multiple: true },
+      "banner-scan": { type: "boolean", default: true },
+      "include-call-sites": { type: "boolean" },
+      near: { type: "boolean", default: true },
+      "file-conventions": { type: "boolean", default: true },
+      placement: { type: "boolean", default: true },
+      types: { type: "string" },
+      embed: { type: "boolean" },
+      private: { type: "boolean" },
+      task: { type: "string" },
+      json: { type: "string" },
+      cache: { type: "boolean", default: true },
+      help: { type: "boolean" },
+    },
+    // `cache clear`, `diff a b`, and one directory to analyze. Anything else
+    // is rejected below rather than silently ignored.
+    allowPositionals: true,
+    allowNegative: true,
+  });
+}
+
 export async function main(argv: readonly string[]): Promise<number> {
-  let parsed;
+  let parsed: ReturnType<typeof parseCli>;
   try {
-    parsed = parseArgs({
-      args: [...argv],
-      options: {
-        config: { type: "string", multiple: true },
-        language: { type: "string", multiple: true },
-        filter: { type: "string", multiple: true },
-        workspaces: { type: "boolean", default: true },
-        depth: { type: "string" },
-        "min-nodes": { type: "string" },
-        "min-lines": { type: "string" },
-        "budget-tokens": { type: "string" },
-        "max-locations": { type: "string" },
-        granularity: { type: "string" },
-        "include-generated": { type: "boolean" },
-        exclude: { type: "string", multiple: true },
-        "banner-scan": { type: "boolean", default: true },
-        "include-call-sites": { type: "boolean" },
-        near: { type: "boolean", default: true },
-        "file-conventions": { type: "boolean", default: true },
-        placement: { type: "boolean", default: true },
-        types: { type: "string" },
-        embed: { type: "boolean" },
-        private: { type: "boolean" },
-        task: { type: "string" },
-        json: { type: "string" },
-        cache: { type: "boolean", default: true },
-        help: { type: "boolean" },
-      },
-      // `cache clear`, `diff a b`, and one directory to analyze. Anything else
-      // is rejected below rather than silently ignored.
-      allowPositionals: true,
-      allowNegative: true,
-    });
+    parsed = parseCli(argv);
   } catch (err) {
     return fail((err as Error).message, { usage: true, code: 2 });
   }
@@ -338,7 +342,7 @@ function diffCommand(args: readonly string[]): number {
   if (args.length !== 2) {
     return fail(`diff takes exactly two report paths, got ${args.length}`, { usage: true });
   }
-  let diff;
+  let diff: ReturnType<typeof diffReports>;
   try {
     const [before, after] = args.map((path) => readReport(path));
     diff = diffReports(before!, after!);
