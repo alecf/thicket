@@ -374,6 +374,7 @@ and it cannot be engineered away from this side.
 
 ## Working style
 
+- **Run `/code-review` in a fresh subagent before each PR.** Start a new subagent with no prior context. Have it run `/code-review` on the branch diff. Fix what it reports, or say in the PR description why a finding stays. Open the PR after that review, not before.
 - **A pinned string is not a syntax guard.** When the mermaid edge label gained a parenthesised count (`59 (4 type)`), the pinned assertions were updated to the new output and the suite stayed green — while the chart stopped parsing, because an unquoted mermaid edge label ends at `(`. A string pin agrees with whatever the code now emits. Where output has to satisfy an external grammar, assert the property that grammar cares about (here: every label is quoted, no label holds a raw `"`), and re-run the real parser when the form changes. Measured against mermaid 11.16.1, a bare edge label breaks on `(`, `)`, `[`, `]`, `{`, `}`, `|` and `"`; a quoted one breaks only on `"`.
 - **Never write a control character into source as a literal.** `variation.ts` held an actual NUL as the `join()` separator. It compiles and runs, and it makes git report the file as `Bin 7275 bytes` with no diff, `grep` find nothing in it while exiting 0, and every search-based edit silently miss. It was committed that way and cost a real detour to spot. Write `\u0000`.
 
