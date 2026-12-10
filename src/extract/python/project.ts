@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { hash } from "../../hash.js";
 import { compareStrings, mostFrequent } from "../../order.js";
@@ -38,7 +39,7 @@ const toPosix = (p: string) => (sep === "\\" ? p.split(sep).join("/") : p);
 export function pythonFilesUnder(root: string): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
     } catch {

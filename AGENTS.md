@@ -34,6 +34,7 @@ bun run build          # compile a binary for THIS platform into dist-bin/
 bun run build:all      # ...and for all four; one host builds the whole matrix
 bun run build:npm      # stage the npm packages (needs build:all first)
 bun run build:formula  # emit the Homebrew formula from dist-bin/checksums.txt
+bun run lint           # Biome; errors fail, warnings do not
 bun run typecheck      # tsc -p tsconfig.test.json -- the ONLY thing that reads test-file types
 bun run test           # vitest run
 bun run test:watch

@@ -160,7 +160,9 @@ function tokenize(src) {
   const out = [];
   TOKEN.lastIndex = 0;
   let m;
-  while (TOKEN.lastIndex < src.length && (m = TOKEN.exec(src))) {
+  while (TOKEN.lastIndex < src.length) {
+    m = TOKEN.exec(src);
+    if (!m) break;
     if (m[1] !== undefined) out.push({ t: "str", v: m[1] });
     else if (m[2] !== undefined) out.push({ t: "num", v: m[2] });
     else if (m[3] !== undefined) out.push({ t: KEYWORDS.has(m[3]) ? "kw" : "id", v: m[3] });
@@ -686,7 +688,9 @@ function rankDemo() {
     full();
   });
   buttonGroup(root, "rank", (key) => {
-    RANK_PRESETS[key].forEach((f, k) => Object.assign(state[k], f));
+    RANK_PRESETS[key].forEach((f, k) => {
+      Object.assign(state[k], f);
+    });
     full();
   })("tiny");
 }

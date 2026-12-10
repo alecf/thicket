@@ -129,7 +129,8 @@ describe("findCoLocated", () => {
    */
   let nextAt = 0;
   const over = (id: string, files: string[], copies = files.length): VariantInput => {
-    const at = (nextAt += 1000);
+    nextAt += 1000;
+    const at = nextAt;
     return {
       id,
       tokens: tokens(60),

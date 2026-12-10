@@ -816,7 +816,10 @@ function containsChild(parent: KeptEntry, child: Cluster): boolean {
   let missed = 0;
   for (const c of child.occurrences) {
     if (covers(parent.byFile, c)) inside += 1;
-    else if ((missed += 1) > missable) return false; // cannot reach the floor
+    else {
+      missed += 1;
+      if (missed > missable) return false; // cannot reach the floor
+    }
   }
   return inside / copies >= SUBSUME_OVERLAP;
 }

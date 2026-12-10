@@ -28,6 +28,8 @@ jobs:
       # than typechecking, and the `package` job below both builds it and
       # proves the result runs. `typecheck` is what covers src/**.
       - run: bun run typecheck
+      # Biome lints src, scripts, tests and the site scripts. Warnings do not fail.
+      - run: bun run lint
       # AGENTS.md §1 bans `localeCompare`: it makes sort order a property of
       # the host's ICU data and `LANG`, so two machines emit differently
       # ordered reports from identical source. The `determinism` job below

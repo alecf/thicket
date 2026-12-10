@@ -81,7 +81,9 @@ export function propagationCost(
       dfs(start, w, seen);
     }
   };
-  nodes.forEach((v, i) => dfs(i, v, reach[i]!));
+  nodes.forEach((v, i) => {
+    dfs(i, v, reach[i]!);
+  });
 
   const total = reach.reduce((sum, s) => sum + s.size, 0);
   return total / (n * n);

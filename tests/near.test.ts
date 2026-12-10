@@ -25,7 +25,8 @@ const OTHER = stream(300, 2);
 
 let at = 0;
 function frag(file: string, tokens: string[], shape: string, over: Partial<ShapedFragment> = {}): ShapedFragment {
-  const start = (at += 1000);
+  at += 1000;
+  const start = at;
   return {
     filePath: file,
     kind: "Block",

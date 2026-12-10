@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { compareStrings } from "../order.js";
 import { readJson, workspaceGlobs } from "./manifest.js";
@@ -144,7 +145,7 @@ export function discoverWorkspaces(root: string): Workspace[] {
 function packageDirs(root: string): string[] {
   const out: string[] = [];
   const walk = (abs: string, rel: string): void => {
-    let entries;
+    let entries: Dirent[];
     try {
       entries = readdirSync(abs, { withFileTypes: true });
     } catch {
