@@ -41,7 +41,7 @@ jobs:
           bun-version: "1.4.2"
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
 
       # Every platform's tsgo, each verified against bun.lock by Bun itself.
@@ -149,7 +149,7 @@ jobs:
           bun-version: "1.4.2"
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
       - uses: actions/download-artifact@v8
         with:

@@ -44,7 +44,7 @@ jobs:
       # default cannot break the tests.
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version: "26"
 
       # The build itself needs nothing installed -- it is dependency-free.
       # The install is here so the site tests can run, which is what stops a
