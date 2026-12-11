@@ -293,33 +293,28 @@ jobs:
           retention-days: 1
 
   # Cross-compiling four binaries proves they LINK, not that they run. A
-  # target-specific tsgo packaging fault would ship three artifacts nobody had
-  # ever executed -- which is the exact failure this whole branch exists to
-  # stop, one level up. Every target is therefore run on a machine of its own
-  # kind, against the report the ubuntu job rendered from source: identical
-  # bytes across four platforms is also the determinism thicket promises.
+  # target-specific tsgo packaging fault would ship an artifact nobody had
+  # ever executed. So each Linux target runs on a machine of its own kind,
+  # against the report the ubuntu job rendered from source. Identical bytes
+  # across platforms is also the determinism thicket promises. The macOS
+  # targets run only in `release.yml`.
   smoke:
     needs: package
     name: run the ${{ matrix.target }} artifact
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs only on the release-please PR. macOS runner minutes cost
-        # about ten times Linux minutes, and hosted macOS runners are scarce.
-        # A queued job is cancelled after about 15 minutes with no step run,
-        # which failed ordinary PRs for reasons outside the code. Pushes to
-        # main skip macOS too. release-please updates its PR on every push to
-        # main, so a main run would repeat the PR run. `release.yml` runs
-        # every target again before it publishes.
-        target: ${{ fromJSON(startsWith(github.head_ref, 'release-please--') && '["darwin-arm64","darwin-x64","linux-x64","linux-arm64"]' || '["linux-x64","linux-arm64"]') }}
-    # darwin-x64 runs under Rosetta on an arm64 runner, NOT native Intel.
-    # `macos-13` is the only native x64 image left and it is being retired --
-    # a blocking job pinned to a disappearing runner queues until it is
-    # removed outright. Rosetta genuinely executes the artifact, tsgo child
-    # and all, so it catches packaging faults; it would not catch a fault
-    # specific to real Intel silicon, which is a far narrower risk than never
-    # running the binary at all.
-    runs-on: ${{ fromJSON('{"darwin-arm64":"macos-latest","darwin-x64":"macos-latest","linux-x64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm"}')[matrix.target] }}
+        # CI runs no macOS jobs. macOS runner minutes cost about ten times
+        # Linux minutes, and hosted macOS runners are scarce. A queued job is
+        # cancelled after about 15 minutes with no step run, which failed PRs
+        # for reasons outside the code. `release.yml` runs the macOS binaries
+        # before it publishes.
+        include:
+          - target: linux-x64
+            runs-on: ubuntu-latest
+          - target: linux-arm64
+            runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runs-on }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
