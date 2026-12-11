@@ -84,9 +84,9 @@ jobs:
   # Every artifact is executed on a machine of its own kind before anything is
   # published. Cross-compiling proves four binaries LINK; it says nothing about
   # whether a target-specific tsgo packaging fault ships. CI runs the Linux half
-  # of this matrix on every pull request. It runs macOS only on main and on the
-  # release PR. CI is not a prerequisite for a tag push, and it builds with a
-  # floating Bun, so the exact bytes being released have to be run here.
+  # of this matrix on every pull request. It runs macOS only on the release
+  # PR. CI is not a prerequisite for a tag push, and it builds with a floating
+  # Bun, so the exact bytes being released have to be run here.
   smoke:
     needs: build
     name: run the ${{ matrix.target }} artifact

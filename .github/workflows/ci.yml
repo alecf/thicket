@@ -304,12 +304,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs only on pushes to main and on the release-please PR.
-        # Hosted macOS runners are scarce. A queued job is cancelled after
-        # about 15 minutes with no step run, and that failed ordinary PRs for
-        # reasons outside the code. `release.yml` runs every target again
-        # before it publishes, so a released binary is still always executed.
-        target: ${{ fromJSON((github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) && '["darwin-arm64","darwin-x64","linux-x64","linux-arm64"]' || '["linux-x64","linux-arm64"]') }}
+        # macOS runs only on the release-please PR. macOS runner minutes cost
+        # about ten times Linux minutes, and hosted macOS runners are scarce.
+        # A queued job is cancelled after about 15 minutes with no step run,
+        # which failed ordinary PRs for reasons outside the code. Pushes to
+        # main skip macOS too. release-please updates its PR on every push to
+        # main, so a main run would repeat the PR run. `release.yml` runs
+        # every target again before it publishes.
+        target: ${{ fromJSON(startsWith(github.head_ref, 'release-please--') && '["darwin-arm64","darwin-x64","linux-x64","linux-arm64"]' || '["linux-x64","linux-arm64"]') }}
     # darwin-x64 runs under Rosetta on an arm64 runner, NOT native Intel.
     # `macos-13` is the only native x64 image left and it is being retired --
     # a blocking job pinned to a disappearing runner queues until it is
