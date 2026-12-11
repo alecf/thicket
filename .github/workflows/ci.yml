@@ -304,23 +304,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: darwin-arm64
-            runs-on: macos-latest
-          - target: darwin-x64
-            # Rosetta on an arm64 runner, NOT native Intel. `macos-13` is the
-            # only native x64 image left and it is being retired -- a blocking
-            # job pinned to a disappearing runner queues until it is removed
-            # outright. Rosetta genuinely executes the artifact, tsgo child and
-            # all, so it catches packaging faults; it would not catch a fault
-            # specific to real Intel silicon, which is a far narrower risk than
-            # never running the binary at all.
-            runs-on: macos-latest
-          - target: linux-x64
-            runs-on: ubuntu-latest
-          - target: linux-arm64
-            runs-on: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runs-on }}
+        # macOS runs only on pushes to main and on the release-please PR.
+        # Hosted macOS runners are scarce. A queued job is cancelled after
+        # about 15 minutes with no step run, and that failed ordinary PRs for
+        # reasons outside the code. `release.yml` runs every target again
+        # before it publishes, so a released binary is still always executed.
+        target: ${{ fromJSON((github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) && '["darwin-arm64","darwin-x64","linux-x64","linux-arm64"]' || '["linux-x64","linux-arm64"]') }}
+    # darwin-x64 runs under Rosetta on an arm64 runner, NOT native Intel.
+    # `macos-13` is the only native x64 image left and it is being retired --
+    # a blocking job pinned to a disappearing runner queues until it is
+    # removed outright. Rosetta genuinely executes the artifact, tsgo child
+    # and all, so it catches packaging faults; it would not catch a fault
+    # specific to real Intel silicon, which is a far narrower risk than never
+    # running the binary at all.
+    runs-on: ${{ fromJSON('{"darwin-arm64":"macos-latest","darwin-x64":"macos-latest","linux-x64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm"}')[matrix.target] }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
