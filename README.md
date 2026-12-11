@@ -435,7 +435,7 @@ A tie counts as test: a cluster with half its copies in test files is as much sc
 
 Raising `--min-lines` is not a substitute. Going from 4 to 10 on that repository dropped 29 of the top 40 findings and 32% of the recoverable lines. It deleted 67 copies of a column-selection object and 39 copies of a shared static method along with the noise. The test scaffolding in the top 40 went from 10 findings to 9.
 
-That whole report is pinned byte for byte in `tests/golden/sample-report.md`. CI also renders it on Linux and on macOS, under a locale whose sort order disagrees with code-unit order, and fails if the two machines differ by a single byte.
+That whole report is pinned byte for byte in `tests/golden/sample-report.md`. CI also renders it under a locale whose sort order disagrees with code-unit order, and fails if the two reports differ by a single byte. Each release runs the binary on Linux and macOS and fails if any platform differs.
 
 ## What the metrics mean
 

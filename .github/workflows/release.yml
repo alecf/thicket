@@ -83,9 +83,10 @@ jobs:
 
   # Every artifact is executed on a machine of its own kind before anything is
   # published. Cross-compiling proves four binaries LINK; it says nothing about
-  # whether a target-specific tsgo packaging fault ships. CI runs this matrix on
-  # pull requests, but CI is not a prerequisite for a tag push and it builds with
-  # a floating Bun, so the exact bytes being released have to be run here.
+  # whether a target-specific tsgo packaging fault ships. CI runs the Linux half
+  # of this matrix. The macOS targets run only here. CI is not a prerequisite
+  # for a tag push, and it builds with a floating Bun, so the exact bytes being
+  # released have to be run here.
   smoke:
     needs: build
     name: run the ${{ matrix.target }} artifact
@@ -96,8 +97,13 @@ jobs:
           - target: darwin-arm64
             runs-on: macos-latest
           - target: darwin-x64
-            # Rosetta on arm64; macos-13 is the last native x64 image and is
-            # being retired. See ci.yml for the full reasoning.
+            # Rosetta on an arm64 runner, NOT native Intel. `macos-13` is the
+            # only native x64 image left, and GitHub is retiring it. A job
+            # pinned to a retired image queues until someone removes it.
+            # Rosetta really executes the artifact and its tsgo child, so it
+            # catches packaging faults. It cannot catch a fault specific to
+            # Intel silicon. That risk is far smaller than never running the
+            # binary at all.
             runs-on: macos-latest
           - target: linux-x64
             runs-on: ubuntu-latest
