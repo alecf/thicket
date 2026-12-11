@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/alecf/thicket/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* analyze Python codebases ([#47](https://github.com/alecf/thicket/issues/47)) ([65f5dea](https://github.com/alecf/thicket/commit/65f5dead32f01f005c384469dab615cc474bfa96))
+
+
+### Bug Fixes
+
+* **deps:** bump typescript to 7.1.1-rc ([#45](https://github.com/alecf/thicket/issues/45)) ([8a80254](https://github.com/alecf/thicket/commit/8a802542bf3d6d43485f7e0f44eb0b251f231bf7))
+* drop redundant version line from generated Homebrew formula ([#48](https://github.com/alecf/thicket/issues/48)) ([e89dd29](https://github.com/alecf/thicket/commit/e89dd29b5686176b5a634f7ac543acbfbb776175))
+
 ## [0.3.0](https://github.com/alecf/thicket/compare/v0.2.0...v0.3.0) (2026-11-14)
 
 
