@@ -76,10 +76,11 @@ fails teaches readers to ignore a red mark.
 ### Never let Dependabot bump `typescript`
 
 Three reasons make that bump deliberate rather than routine. The version is
-pinned exactly. Analysis talks to `typescript/async`, a beta API with no stability guarantee.
+pinned exactly. Analysis talks to `typescript/async`. The 7.1 release gives that API no stability guarantee.
 The tsgo version joins the config hash that keys the cache, so a new compiler can
 change the report. Bump it by hand, then re-run the determinism job.
-Non-negotiable §2 covers the move to a stable 7.1.
+Regenerate the golden report and read its diff. The move from `7.1.1-rc` to
+`7.1.2` changed one line, the config hash.
 
 ## Releasing
 
@@ -151,9 +152,9 @@ The report must be a pure function of `(source content, config, thicket version)
 
 ### 2. All TypeScript API contact goes through the adapter
 
-The 7.1 entry points dropped the `unstable/` prefix in the beta, but the beta post gives no stability guarantee. The API still changes between nightlies. Everything downstream consumes the `SourceModel` interface (PRD §4.1), so an API change touches one file. The `typescript` dependency is **pinned exactly**, not caret-ranged.
+The 7.1 entry points dropped the `unstable/` prefix in the beta. Neither the beta post nor the 7.1 release post gives a stability guarantee. The API still changes between nightlies. Everything downstream consumes the `SourceModel` interface (PRD §4.1), so an API change touches one file. The `typescript` dependency is **pinned exactly**, not caret-ranged.
 
-**One exception: the TypeScript language profile.** `src/lang/typescript/` imports `SyntaxKind` from `typescript/ast`. It needs the enum values, because rules must match kinds by value (§3). It makes no client calls. Before it existed, `fingerprint/` and `report/` imported `SyntaxKind` in two files and spelled kind names in two more. Now the profile holds every rule that names a kind. A compiler migration changes the adapter and the profile, and nothing else. The move from the August nightly to `7.1.0-beta` proved this: the only source edits were in `ts-adapter.ts` and the two profile files. The move to `7.1.1-rc` needed no source edits at all. `bun run check:boundary` enforces this in CI. It fails on any import of `typescript` outside `src/extract/` and `src/lang/typescript/`, type-only imports included.
+**One exception: the TypeScript language profile.** `src/lang/typescript/` imports `SyntaxKind` from `typescript/ast`. It needs the enum values, because rules must match kinds by value (§3). It makes no client calls. Before it existed, `fingerprint/` and `report/` imported `SyntaxKind` in two files and spelled kind names in two more. Now the profile holds every rule that names a kind. A compiler migration changes the adapter and the profile, and nothing else. The move from the August nightly to `7.1.0-beta` proved this: the only source edits were in `ts-adapter.ts` and the two profile files. The move to `7.1.1-rc` needed no source edits at all, and neither did the move to the stable `7.1.2`. `bun run check:boundary` enforces this in CI. It fails on any import of `typescript` outside `src/extract/` and `src/lang/typescript/`, type-only imports included.
 
 **Python has the same seal.** Only `src/extract/python/` imports `web-tree-sitter` or a `tree-sitter-*` grammar, and `check:boundary` enforces that too. Python kinds are interned strings with a `py.` prefix, and `src/lang/python/` names them. Shared code asks `profileFor(path)` or `profileForKind(kind)` for the rules. It never asks which language it is looking at. The plan is `docs/plans/2026-10-01-multi-language.md`.
 
