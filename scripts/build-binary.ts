@@ -86,6 +86,42 @@ const TS_VERSION = (() => {
   return v;
 })();
 
+/**
+ * Flags every compiled binary gets. All three need Bun 1.5.
+ *
+ * - `--trim` removes the parts of the Bun runtime that thicket never calls.
+ *   The main one is the bundled Bun command line. It takes the linux-x64
+ *   binary from 162.5 MB to 90.1 MB. Reports stay byte-identical.
+ * - `--no-compile-autoload-dotenv` stops the binary reading `.env` from the
+ *   working directory. thicket runs inside repositories it did not write. A
+ *   `.env` there could set `THICKET_TSGO`, and thicket would run that file.
+ * - `--no-compile-autoload-bunfig` stops it reading `bunfig.toml` there. A
+ *   `preload` entry in one runs its script inside thicket. `--trim` already
+ *   turns this off. The flag says so explicitly, so dropping `--trim` later
+ *   cannot reopen it.
+ *
+ * The CI `package` job runs the binary beside a hostile `.env` and
+ * `bunfig.toml` to prove the last two hold.
+ */
+const COMPILE_FLAGS = [
+  "--trim",
+  "--no-compile-autoload-dotenv",
+  "--no-compile-autoload-bunfig",
+] as const;
+
+/** The oldest Bun that accepts every flag in `COMPILE_FLAGS`. */
+const MIN_BUILD_BUN: readonly [number, number] = [1, 5];
+
+function assertBuildBun(version: string): void {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const [needMajor, needMinor] = MIN_BUILD_BUN;
+  if (major > needMajor || (major === needMajor && minor >= needMinor)) return;
+  throw new Error(
+    `building a binary needs Bun ${needMajor}.${needMinor} or later, for --trim and ` +
+      `--no-compile-autoload-*. This is Bun ${version}. Running from source still works on Bun 1.4.`,
+  );
+}
+
 function run(cmd: string, args: string[], cwd = repoRoot): void {
   const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });
   if (r.status !== 0) {
@@ -137,6 +173,7 @@ async function buildTarget(target: Target): Promise<{ tarball: string; sha256: s
   run("bun", [
     "build",
     "--compile",
+    ...COMPILE_FLAGS,
     `--target=${target.bunTarget}`,
     "src/cli.ts",
     "--outfile",
@@ -199,6 +236,10 @@ if (selected.length === 0) {
       `Known: ${TARGETS.map((t) => t.bunTarget).join(", ")}, or --all`,
   );
 }
+
+// The compiler is the `bun` on PATH, which `run` spawns. Check that one, not
+// the Bun running this script, because the two can differ.
+assertBuildBun(spawnSync("bun", ["--version"], { encoding: "utf8" }).stdout.trim());
 
 mkdirSync(outRoot, { recursive: true });
 const checksums: string[] = [];
