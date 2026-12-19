@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4"
+          bun-version: "1.5"
       # vitest's bin has a `node` shebang, so Bun runs it on the runner's
       # Node. vitest 5 needs Node 22.12 or later. CI runs the latest LTS, Node 26. Pin it, so the image's
       # default cannot break the tests.
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4"
+          bun-version: "1.5"
       - run: bun install --frozen-lockfile
       - run: bun run site:build
       - name: Check the published pages exist and are not empty
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4"
+          bun-version: "1.5"
       # `--os/--cpu '*'` installs every platform's tsgo as an optional dependency
       # of `typescript`, each verified against bun.lock by Bun. The build copies
       # them out of node_modules rather than fetching anything itself.
@@ -374,7 +374,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4"
+          bun-version: "1.5"
       - run: bun install --frozen-lockfile
       # No build step: this renders the live TypeScript through `bun run
       # thicket`, which is the command a reader of the README actually types.
