@@ -37,8 +37,8 @@ jobs:
           #
           # Bumping this is a deliberate act: rebuild, re-run the `package`
           # job's byte-identical check, then raise the pin. 1.4.0 -> 1.4.2 and
-          # 1.4.4 -> 1.5.0 were verified to leave the report unchanged. 1.5.0
-          # grew the linux-x64 binary from 110 MB to 162 MB, because the
+          # 1.4.2 -> 1.5.0 were verified to leave the report unchanged. 1.5.0
+          # grew the linux-x64 binary from 82.6 MB to 162.5 MB, because the
           # embedded runtime is bigger. Check the size as well as the bytes.
           bun-version: "1.5.0"
       - uses: actions/setup-node@v7
