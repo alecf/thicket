@@ -38,7 +38,7 @@ jobs:
           enablement: true
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4"
+          bun-version: "1.5"
       # vitest's bin has a `node` shebang, so Bun runs it on the runner's
       # Node. vitest 5 needs Node 22.12 or later. Pin it, so the image's
       # default cannot break the tests.

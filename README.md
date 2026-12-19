@@ -142,7 +142,7 @@ bun run thicket --help
 thicket analyzes your code with `tsgo`, the TypeScript compiler's native binary, and it starts `tsgo` as a child process. So the download is a **folder**, not a single file:
 
 ```
-thicket            the CLI (~65–83 MB)
+thicket            the CLI (~140–165 MB)
 tsgo/tsc           the native compiler (~24 MB)
 tsgo/lib.*.d.ts    its standard library. tsgo will not start without these
 ```
