@@ -363,6 +363,14 @@ and it cannot be engineered away from this side.
   `<dirname(execPath)>/tsgo/tsc`, then `undefined` to mean "let `typescript`
   resolve it as it always has". Drop that third step and every developer command
   breaks, along with the determinism job, which runs from source deliberately.
+- **The binary must not read `.env` or `bunfig.toml`.** Bun's compiled
+  binaries read both from the working directory by default. thicket runs
+  inside repositories it did not write. A `.env` there can set `THICKET_TSGO`,
+  and thicket then runs that file. A `bunfig.toml` `preload` runs its script
+  inside thicket. The 0.1.0–0.3.0 binaries did both. `COMPILE_FLAGS` in
+  `build-binary.ts` turns both off, and building therefore needs Bun 1.5.
+  `scripts/check-no-autoload.sh` runs the packaged binary beside both files in
+  CI. It fails on the 1.4.2 binary and on a `--trim`-only one.
 - **The tsgo version joins the config hash.** A different compiler parses and
   resolves differently, and the cache is keyed on that hash — see §5.
 - **Let Bun fetch tsgo; do not hand-roll it.** Every platform's compiler is an

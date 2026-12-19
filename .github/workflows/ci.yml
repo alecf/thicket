@@ -185,6 +185,17 @@ jobs:
             || { echo "::error::The packaged binary disagrees with the source run over Python"; exit 1; }
           echo "Packaged binary and source run are byte-identical."
 
+      # Bun's compiled binaries read .env and bunfig.toml from the working
+      # directory unless told not to. thicket runs inside repositories it did
+      # not write, so either file could make it run code. The script explains
+      # both routes.
+      - name: The packaged binary must ignore .env and bunfig.toml
+        run: |
+          set -euo pipefail
+          scripts/check-no-autoload.sh "$RUNNER_TEMP/prefix/bin/thicket" \
+            "$GITHUB_WORKSPACE/tests/fixtures/sample/tsconfig.json" \
+            "$GITHUB_WORKSPACE/from-source.md"
+
       - name: The Homebrew formula must be generatable and valid Ruby
         run: |
           set -euo pipefail
@@ -370,6 +381,13 @@ jobs:
           diff -u from-source.md from-binary.md \
             || { echo "::error::${{ matrix.target }} disagrees with the source run"; exit 1; }
           echo "${{ matrix.target }}: byte-identical."
+
+      - name: The artifact must ignore .env and bunfig.toml
+        run: |
+          set -euo pipefail
+          scripts/check-no-autoload.sh "$RUNNER_TEMP/prefix/bin/thicket" \
+            "$GITHUB_WORKSPACE/tests/fixtures/sample/tsconfig.json" \
+            "$GITHUB_WORKSPACE/from-source.md"
 
   # thicket's contract is that a report is a pure function of
   # (source, config, version): the harness diffs report N against N+1 to decide
