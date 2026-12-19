@@ -42,7 +42,7 @@ Everything below was measured against two real private codebases, referred to he
 
 TypeScript 7.0 went GA 2026-07-08; the Go rewrite (`microsoft/typescript-go`) *is* mainline `tsc`. Its Go packages live under `internal/` and are not importable, and Microsoft has deliberately declined to expose them — the `tsgolint` fork-and-patch approach is an explicitly unmaintained prototype.
 
-But `typescript@beta` (`7.1.0-beta`) ships a curated API:
+But TypeScript 7.1 ships a curated API. thicket pins the stable `7.1.2`. The beta, `7.1.0-beta`, introduced the API:
 
 | Export | Provides |
 |---|---|
@@ -51,7 +51,7 @@ But `typescript@beta` (`7.1.0-beta`) ships a curated API:
 
 The AST is lazily materialized from a binary buffer over JSON-RPC to the `tsgo` Go binary. The checker is complete enough for everything here: `getResolvedSignature`, `getSymbolAtLocation`, `getTypeAtLocation`, `getReferencedSymbolsForNode`, `getConstantValue`, `isTypeAssignableTo`, `getExportsOfModule`.
 
-**Risk:** 7.1 is a beta, and its announcement gives no API stability guarantee. Mitigated by pinning the version exactly and confining all API contact to one adapter module (§4.1).
+**Risk:** 7.1 is now stable, but its release post gives no API stability guarantee. Mitigated by pinning the version exactly and confining all API contact to one adapter module (§4.1).
 
 ### 2.2 Measured performance (Sample A, 971 files / 14 MB)
 
@@ -144,7 +144,7 @@ Both repos: tests are 17–21% of files but only **14% of duplicated mass**. 78�
 | Concern | Choice | Rationale |
 |---|---|---|
 | Language | **TypeScript on Bun ≥1.4** | §2.3; runs live, no build step |
-| TS frontend | **`typescript@beta` → `typescript/async`** | Only path to real types; §2.1. The `sync` variant reads POSIX fds off child stdio, which Bun does not expose |
+| TS frontend | **`typescript@7.1.2` → `typescript/async`** | Only path to real types; §2.1. The `sync` variant reads POSIX fds off child stdio, which Bun does not expose |
 | Cache | **`node:sqlite`** (built-in, SQLite 3.53.1) | Zero native deps; relational |
 | Hashing | **xxhash64 / FNV-1a** (not SHA-256) | ~3× faster; collision risk irrelevant here |
 | Near-miss detection | **MinHash + LSH**, fixed seeds | Deterministic, 564 ms over 3.9k shapes |
@@ -441,7 +441,7 @@ The report is a pure function of `(source content, config, thicket version)`:
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| `typescript` API churn | **High** | Single adapter (§4.1); exact version pin; 7.1 is still in beta |
+| `typescript` API churn | **High** | Single adapter (§4.1); exact version pin; the 7.1 API carries no stability guarantee |
 | **Ranking surfaces the wrong 40 of 495** | **High** | §5.4 is the core algorithm; validate against real repos before adding detectors |
 | Silent-wrong API hazards (§2.4) | Medium | All four sealed in the adapter, each with a regression test |
 | Adaptive granularity picks badly | Medium | `--granularity` override; report the chosen level in the header |
