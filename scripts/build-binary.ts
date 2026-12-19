@@ -239,7 +239,9 @@ if (selected.length === 0) {
 
 // The compiler is the `bun` on PATH, which `run` spawns. Check that one, not
 // the Bun running this script, because the two can differ.
-assertBuildBun(spawnSync("bun", ["--version"], { encoding: "utf8" }).stdout.trim());
+const bunVersion = spawnSync("bun", ["--version"], { encoding: "utf8" });
+if (bunVersion.status !== 0) throw new Error("building a binary needs `bun` on PATH");
+assertBuildBun(bunVersion.stdout.trim());
 
 mkdirSync(outRoot, { recursive: true });
 const checksums: string[] = [];
