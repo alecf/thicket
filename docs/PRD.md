@@ -143,7 +143,7 @@ Both repos: tests are 17–21% of files but only **14% of duplicated mass**. 78�
 
 | Concern | Choice | Rationale |
 |---|---|---|
-| Language | **TypeScript on Bun ≥1.4** | §2.3; runs live, no build step |
+| Language | **TypeScript on Bun ≥1.5** | §2.3; runs live, no build step |
 | TS frontend | **`typescript@7.1.2` → `typescript/async`** | Only path to real types; §2.1. The `sync` variant reads POSIX fds off child stdio, which Bun does not expose |
 | Cache | **`node:sqlite`** (built-in, SQLite 3.53.1) | Zero native deps; relational |
 | Hashing | **xxhash64 / FNV-1a** (not SHA-256) | ~3× faster; collision risk irrelevant here |

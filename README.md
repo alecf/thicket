@@ -135,7 +135,7 @@ bun install
 bun run thicket --help
 ```
 
-`bun run thicket` runs `src/cli.ts` directly. There is no build step. You need Bun 1.4 or later. The examples below use that form. With an installed binary, drop the `bun run`.
+`bun run thicket` runs `src/cli.ts` directly. There is no build step. You need Bun 1.5 or later. The examples below use that form. With an installed binary, drop the `bun run`.
 
 ### What is in the tarball
 
@@ -575,7 +575,7 @@ That one conclusion cut embeddings from v1, removed every native dependency, and
 
 ## Stack
 
-TypeScript on Bun 1.4 or later, with **nothing to compile at install time**. The cache uses `node:sqlite`, and the frontend uses `typescript@7.1.2`. TypeScript 7.1 ships a real programmatic API, `typescript/async`, backed by the Go compiler. That is the only way to get real type information instead of approximate syntax.
+TypeScript on Bun 1.5 or later, with **nothing to compile at install time**. The cache uses `node:sqlite`, and the frontend uses `typescript@7.1.2`. TypeScript 7.1 ships a real programmatic API, `typescript/async`, backed by the Go compiler. That is the only way to get real type information instead of approximate syntax.
 
 That compiler is a native binary, and thicket starts it as a child process. It is why a release is a folder rather than a single file. Each platform's build ships in the tarball, so you do not need a toolchain for it.
 

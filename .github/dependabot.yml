@@ -1,7 +1,7 @@
 version: 2
 
 # Bun dependencies are not covered. Dependabot's bun updater reads `bun.lock`,
-# and it supports `lockfileVersion` up to 1. This repo requires Bun >=1.4, which
+# and it supports `lockfileVersion` up to 1. This repo requires Bun >=1.5, which
 # writes version 2. The updater fails the whole job on it:
 #
 #   Dependabot::DependencyFileNotSupported
@@ -10,7 +10,7 @@ version: 2
 #
 # A weekly job that always fails teaches readers to ignore a red mark, so the
 # entry is out rather than commented in place. Downgrading the lockfile is not
-# the trade: Bun >=1.4 is a requirement, not an accident.
+# the trade: Bun >=1.5 is a requirement, not an accident.
 #
 # Add the entry back once Dependabot's bun updater reads version 2. Nothing else
 # has to change:

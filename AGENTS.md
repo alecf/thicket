@@ -45,7 +45,7 @@ bunx vitest run tests/path/to/one.test.ts   # single file
 every `git worktree add` runs `bun install` in the new worktree. The hook is
 `.husky/post-checkout`. It skips ordinary branch switches.
 
-Bun ≥1.4 is required. The cache uses `node:sqlite`, which Bun implements; the
+Bun ≥1.5 is required. The cache uses `node:sqlite`, which Bun implements; the
 bundled JS fallback shipped in the npm package still runs under Node ≥24.
 
 ## Dependency updates
@@ -57,7 +57,7 @@ individually.
 ### Bun dependencies are updated by hand
 
 Dependabot cannot read this repo's lockfile. Its bun updater supports
-`lockfileVersion` up to 1. Bun >=1.4 writes version 2, and the updater fails the
+`lockfileVersion` up to 1. Bun >=1.5 writes version 2, and the updater fails the
 job:
 
 ```

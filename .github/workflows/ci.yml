@@ -59,29 +59,6 @@ jobs:
         run: bun run check:boundary
       - run: bun run test
 
-  # package.json promises Bun >=1.4, and every other job runs 1.5. Without this
-  # job, a change that needs a 1.5-only API passes CI and then fails for a
-  # contributor on 1.4. It is a separate job rather than a matrix on `test`,
-  # so the required check keeps its name. Delete it when the floor moves.
-  floor:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.4"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-      - run: bun install --frozen-lockfile
-      - run: bun run test
-      - name: Render every entry path from source
-        run: |
-          set -euo pipefail
-          bun run thicket --config tests/fixtures/sample/tsconfig.json --no-cache > /dev/null
-          bun run thicket tests/fixtures/workspaces --no-cache > /dev/null
-          bun run thicket tests/fixtures/python-shop --no-cache > /dev/null
-
   # Mirrors the build half of deploy-site.yml, so a page that will not build is
   # a red PR rather than a failed deploy after merge. `bun run test` above already
   # runs tests/site.test.ts, which builds the site -- this job additionally
