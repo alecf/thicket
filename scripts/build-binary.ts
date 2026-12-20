@@ -118,7 +118,7 @@ function assertBuildBun(version: string): void {
   if (major > needMajor || (major === needMajor && minor >= needMinor)) return;
   throw new Error(
     `building a binary needs Bun ${needMajor}.${needMinor} or later, for --trim and ` +
-      `--no-compile-autoload-*. This is Bun ${version}. Bun 1.5 is the minimum for every command.`,
+      `--no-compile-autoload-*. This is Bun ${version}.`,
   );
 }
 
