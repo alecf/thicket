@@ -87,7 +87,7 @@ const TS_VERSION = (() => {
 })();
 
 /**
- * Flags every compiled binary gets. All three need Bun 1.5.
+ * Flags every compiled binary gets. All three need Bun 1.5, the minimum version.
  *
  * - `--trim` removes the parts of the Bun runtime that thicket never calls.
  *   The main one is the bundled Bun command line. It takes the linux-x64
@@ -118,7 +118,7 @@ function assertBuildBun(version: string): void {
   if (major > needMajor || (major === needMajor && minor >= needMinor)) return;
   throw new Error(
     `building a binary needs Bun ${needMajor}.${needMinor} or later, for --trim and ` +
-      `--no-compile-autoload-*. This is Bun ${version}. Running from source still works on Bun 1.4.`,
+      `--no-compile-autoload-*. This is Bun ${version}. Bun 1.5 is the minimum for every command.`,
   );
 }
 

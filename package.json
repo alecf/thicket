@@ -4,7 +4,7 @@
   "description": "Deterministic complexity reports for TypeScript codebases",
   "type": "module",
   "engines": {
-    "bun": ">=1.4",
+    "bun": ">=1.5",
     "node": ">=24"
   },
   "scripts": {
